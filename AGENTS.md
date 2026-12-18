@@ -20,7 +20,9 @@ cd src-tauri && cargo check  # Rust 侧验证
 
 ## 技术栈
 
-React 19 + TypeScript + Vite + Tailwind 4 + shadcn。数据走 Local SQLite（`tauri-plugin-sql`），通知用 `tauri-plugin-notification`；托盘、关闭即隐藏、SQL 迁移都在 `src-tauri/src/lib.rs`。
+React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plugin-sql`），通知用 `tauri-plugin-notification`；托盘、关闭即隐藏、SQL 迁移都在 `src-tauri/src/lib.rs`。
+
+`src/components/ui/` 与 `components.json` 是未使用的 shadcn 脚手架，界面并不用它（DESIGN 不许实色底、边框按钮）；别从那里引组件。
 
 ## 目录与约定
 

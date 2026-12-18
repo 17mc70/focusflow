@@ -11,7 +11,7 @@
 
 口径只有一条：「炷」只数功成，「时长」算真实坐过的（功成 + 截课），弃课不留痕。今日每功成四炷，接下来那次小憩升为十五分钟的长歇；歇完只提醒，不自动接课。
 
-技术栈：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4 + shadcn。数据存本地 SQLite（`tauri-plugin-sql`），无账号、无网络请求、无遥测。山、雾、雨、月全部代码绘制，不带任何图片资产。
+技术栈：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4。数据存本地 SQLite（`tauri-plugin-sql`），无账号、无网络请求、无遥测。山、雾、雨、月全部代码绘制，不带任何图片资产。
 
 ## 运行
 
@@ -22,6 +22,8 @@ npm run dev         # 仅前端预览 http://localhost:1420
 ```
 
 仅前端预览时没有数据库、窗口、通知与托盘，相关调用静默降级，界面可用但数据不落盘。
+
+已有 `npm run dev` 在跑时，先停掉它再起 `tauri dev`：两者都要占 1420 端口。
 
 ## 验证
 

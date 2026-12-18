@@ -10,7 +10,7 @@ web
 
 ## Stack
 
-既有代码库已回答：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4 + shadcn；数据经 tauri-plugin-sql 存本地 SQLite；系统通知用 plugin-notification。
+既有代码库已回答：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4；数据经 tauri-plugin-sql 存本地 SQLite；系统通知用 plugin-notification。仓库里的 shadcn 组件脚手架（`src/components/ui/`）界面并未使用。
 
 ## Users
 
@@ -46,7 +46,7 @@ web
 
 ## Evidence on Hand
 
-无真实素材、截图或用户证言；全部界面文案为此前生成的占位禅语文案，可在重设计中全部重写。
+无外部素材、截图或用户证言，山、雾、雨、月全部代码绘制。界面文案已是历书口径（坐 / 炷 / 燃、宜忌），后续改写须沿用。
 
 ## Product Principles
 
