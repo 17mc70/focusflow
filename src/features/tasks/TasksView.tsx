@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatDuration } from "@/lib/format";
+import { cnNum, formatDuration } from "@/lib/format";
 import type { Task } from "@/lib/types";
 
 interface TasksViewProps {
@@ -11,15 +11,111 @@ interface TasksViewProps {
   onRemove: (id: number) => void;
 }
 
-/** 日课簿:朱勾勾课、底线记入、双击改题 */
+/** 日课簿:朱勾勾课、底线记入、双击改题,已竟的折成一行 */
 export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksViewProps) {
   const [title, setTitle] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   /** 待确认删除的日课 id */
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  /** 已竟的折成一行,点开才展开 */
+  const [showDone, setShowDone] = useState(false);
 
+  const todo = tasks.filter((t) => t.status === "todo");
+  const finished = tasks.filter((t) => t.status === "done");
   const totalFocus = tasks.reduce((sum, t) => sum + t.focus_seconds, 0);
+
+  const renderRow = (t: Task) => {
+    const done = t.status === "done";
+    return (
+      <li
+        key={t.id}
+        className="group flex items-center gap-3.5 border-b border-ink/15 py-3.5 transition-colors hover:border-ink/30"
+      >
+        <button
+          className={cn("tick", done && "is-done")}
+          onClick={() => onToggle(t)}
+          title={done ? "标记未竟" : "功成"}
+          aria-label={done ? "标记未竟" : "功成"}
+          aria-pressed={done}
+        >
+          <svg viewBox="0 0 18 18" width="18" height="18">
+            <circle cx="9" cy="9" r="7.5" className="tick-ring" />
+            <path
+              d="M3.6 9.8 C5.4 11 6.4 12.2 7.3 13.6 C9 9.6 11.6 6.6 15 4.4"
+              pathLength={100}
+              className="tick-mark"
+            />
+          </svg>
+        </button>
+
+        {editingId === t.id ? (
+          <input
+            autoFocus
+            className="ink-input is-inline min-w-0 flex-1"
+            value={draft}
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            onBlur={() => {
+              onRename(t.id, draft);
+              setEditingId(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                onRename(t.id, draft);
+                setEditingId(null);
+              }
+              if (e.key === "Escape") setEditingId(null);
+            }}
+          />
+        ) : (
+          <span
+            className={cn("task-title", done && "is-done")}
+            onDoubleClick={() => {
+              setEditingId(t.id);
+              setDraft(t.title);
+            }}
+            title="双击可改"
+          >
+            <span className="relative inline-block max-w-full truncate align-bottom">
+              <i className="strike" aria-hidden />
+              {t.title}
+            </span>
+          </span>
+        )}
+
+        {t.focus_seconds > 0 && (
+          <span className="shrink-0 text-[11px] tracking-[0.1em] text-muted-foreground">
+            {formatDuration(t.focus_seconds)}
+          </span>
+        )}
+        {confirmingId === t.id ? (
+          <span className="confirm shrink-0">
+            <button
+              className="confirm-yes"
+              onClick={() => {
+                onRemove(t.id);
+                setConfirmingId(null);
+              }}
+            >
+              果删
+            </button>
+            <button className="confirm-no" onClick={() => setConfirmingId(null)}>
+              罢了
+            </button>
+          </span>
+        ) : (
+          <button
+            onClick={() => setConfirmingId(t.id)}
+            title="删"
+            aria-label={`删 ${t.title}`}
+            className="ghost-delete"
+          >
+            删
+          </button>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div className="animate-in-up relative mx-auto flex h-full w-full max-w-[560px] flex-col gap-5 overflow-y-auto px-8 py-8">
@@ -54,97 +150,22 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
         </div>
       ) : (
         <ul className="flex flex-col pb-4">
-          {tasks.map((t) => {
-            const done = t.status === "done";
-            return (
-              <li
-                key={t.id}
-                className="group flex items-center gap-3.5 border-b border-ink/15 py-3.5 transition-colors hover:border-ink/30"
+          {todo.map(renderRow)}
+
+          {finished.length > 0 && (
+            <li className="border-b border-ink/15">
+              <button
+                className="flex w-full items-center py-3.5 text-[12px] tracking-[0.2em] text-muted-foreground transition-colors hover:text-ink"
+                aria-expanded={showDone}
+                onClick={() => setShowDone((v) => !v)}
               >
-                <button
-                  className={cn("tick", done && "is-done")}
-                  onClick={() => onToggle(t)}
-                  title={done ? "标记未竟" : "功成"}
-                  aria-label={done ? "标记未竟" : "功成"}
-                  aria-pressed={done}
-                >
-                  <svg viewBox="0 0 18 18" width="18" height="18">
-                    <circle cx="9" cy="9" r="7.5" className="tick-ring" />
-                    <path
-                      d="M3.6 9.8 C5.4 11 6.4 12.2 7.3 13.6 C9 9.6 11.6 6.6 15 4.4"
-                      pathLength={100}
-                      className="tick-mark"
-                    />
-                  </svg>
-                </button>
+                已竟{cnNum(finished.length)}课
+                <i className={cn("caret transition-transform duration-300", showDone && "rotate-180")} />
+              </button>
+            </li>
+          )}
 
-                {editingId === t.id ? (
-                  <input
-                    autoFocus
-                    className="ink-input is-inline min-w-0 flex-1"
-                    value={draft}
-                    onChange={(e) => setDraft(e.currentTarget.value)}
-                    onBlur={() => {
-                      onRename(t.id, draft);
-                      setEditingId(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        onRename(t.id, draft);
-                        setEditingId(null);
-                      }
-                      if (e.key === "Escape") setEditingId(null);
-                    }}
-                  />
-                ) : (
-                  <span
-                    className={cn("task-title", done && "is-done")}
-                    onDoubleClick={() => {
-                      setEditingId(t.id);
-                      setDraft(t.title);
-                    }}
-                    title="双击可改"
-                  >
-                    <span className="relative inline-block max-w-full truncate align-bottom">
-                      <i className="strike" aria-hidden />
-                      {t.title}
-                    </span>
-                  </span>
-                )}
-
-                {t.focus_seconds > 0 && (
-                  <span className="shrink-0 text-[11px] tracking-[0.1em] text-muted-foreground">
-                    {formatDuration(t.focus_seconds)}
-                  </span>
-                )}
-                {confirmingId === t.id ? (
-                  <span className="confirm shrink-0">
-                    <button
-                      className="confirm-yes"
-                      onClick={() => {
-                        onRemove(t.id);
-                        setConfirmingId(null);
-                      }}
-                    >
-                      果删
-                    </button>
-                    <button className="confirm-no" onClick={() => setConfirmingId(null)}>
-                      罢了
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => setConfirmingId(t.id)}
-                    title="删"
-                    aria-label={`删 ${t.title}`}
-                    className="ghost-delete"
-                  >
-                    删
-                  </button>
-                )}
-              </li>
-            );
-          })}
+          {showDone && finished.map(renderRow)}
         </ul>
       )}
     </div>

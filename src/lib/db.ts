@@ -15,6 +15,13 @@ async function getDb(): Promise<Database> {
   return db;
 }
 
+/**
+ * 口径只有一条:「炷」处处只数功成,「时长」处处算真实坐过的(功成 + 截课)。
+ * 弃课不入库,自然两头都不算。alias 为 focus_sessions 的表别名,单表查询可省。
+ */
+const countedFocus = (alias = "") =>
+  `${alias}mode = 'focus' AND ${alias}status IN ('completed', 'abandoned')`;
+
 export async function listTasks(): Promise<Task[]> {
   const d = await getDb();
   const rows = await d.select<
@@ -28,7 +35,7 @@ export async function listTasks(): Promise<Task[]> {
     }[]
   >(
     `SELECT t.id, t.title, t.status, t.created_at, t.completed_at,
-            CAST(COALESCE(SUM(CASE WHEN fs.mode = 'focus' AND fs.status = 'completed'
+            CAST(COALESCE(SUM(CASE WHEN ${countedFocus("fs.")}
                              THEN fs.actual_seconds ELSE 0 END), 0) AS INTEGER) AS focus_seconds
      FROM tasks t
      LEFT JOIN focus_sessions fs ON fs.task_id = t.id
@@ -75,18 +82,43 @@ export interface DailyFocus {
   tomatoes: number;
 }
 
-/** 最近 days 天(含今天)每日完成专注聚合,按本地时区切天 */
+/** 最近 days 天(含今天)每日专注聚合,按本地时区切天;seconds 含截课,tomatoes 只数功成 */
 export async function listDailyFocus(days: number): Promise<DailyFocus[]> {
   const d = await getDb();
   return d.select<DailyFocus[]>(
     `SELECT date(started_at, 'localtime') AS day,
             CAST(SUM(actual_seconds) AS INTEGER) AS seconds,
-            COUNT(*) AS tomatoes
+            CAST(SUM(status = 'completed') AS INTEGER) AS tomatoes
      FROM focus_sessions
-     WHERE mode = 'focus' AND status = 'completed'
+     WHERE ${countedFocus()}
        AND date(started_at, 'localtime') >= date('now', 'localtime', $1)
      GROUP BY day
      ORDER BY day`,
+    [`-${days - 1} days`],
+  );
+}
+
+export interface TaskFocus {
+  /** null:没绑日课,或日课已被删 */
+  task_id: number | null;
+  title: string | null;
+  seconds: number;
+  tomatoes: number;
+}
+
+/** 最近 days 天(含今天)各日课的专注聚合,按时长从多到少 */
+export async function listTaskFocus(days: number): Promise<TaskFocus[]> {
+  const d = await getDb();
+  return d.select<TaskFocus[]>(
+    `SELECT fs.task_id, t.title,
+            CAST(SUM(fs.actual_seconds) AS INTEGER) AS seconds,
+            CAST(SUM(fs.status = 'completed') AS INTEGER) AS tomatoes
+     FROM focus_sessions fs
+     LEFT JOIN tasks t ON t.id = fs.task_id
+     WHERE ${countedFocus("fs.")}
+       AND date(fs.started_at, 'localtime') >= date('now', 'localtime', $1)
+     GROUP BY fs.task_id
+     ORDER BY seconds DESC`,
     [`-${days - 1} days`],
   );
 }

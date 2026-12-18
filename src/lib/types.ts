@@ -6,7 +6,7 @@ export interface Task {
   status: TaskStatus;
   created_at: string;
   completed_at: string | null;
-  /** 已完成的专注累计秒数(查询时聚合) */
+  /** 真实专注累计秒数(功成 + 截课,查询时聚合) */
   focus_seconds: number;
 }
 

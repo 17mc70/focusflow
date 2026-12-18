@@ -5,40 +5,20 @@ import { listen } from "@tauri-apps/api/event";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { insertFocusSession } from "@/lib/db";
 import type { FocusSession } from "@/lib/types";
+import {
+  BASE_STATE,
+  BREAK_MINUTES,
+  LONG_BREAK_MINUTES,
+  elapsedOf,
+  isLongBreak,
+  isLongBreakSegment,
+  settleOverdue,
+  type TimerState,
+} from "./timerLogic";
 
-export type Phase = "idle" | "focus" | "break";
-
-export const BREAK_MINUTES = 5;
 export const FOCUS_CHOICES = [15, 25, 45] as const;
 
-export interface TimerState {
-  phase: Phase;
-  paused: boolean;
-  focusMinutes: number;
-  /** 当前段总时长(秒) */
-  plannedSeconds: number;
-  /** 当前段开始时间戳(ms),计时基于它推算,切后台/重启不走时 */
-  startAt: number | null;
-  pausedAccum: number;
-  pausedAt: number | null;
-  /** 专注段会话开始时间戳,写库用 */
-  sessionStartAt: number | null;
-  taskId: number | null;
-}
-
 const STORAGE_KEY = "ff-timer-state";
-
-const BASE_STATE: TimerState = {
-  phase: "idle",
-  paused: false,
-  focusMinutes: 25,
-  plannedSeconds: 25 * 60,
-  startAt: null,
-  pausedAccum: 0,
-  pausedAt: null,
-  sessionStartAt: null,
-  taskId: null,
-};
 
 function loadState(): { state: TimerState; overdue: Omit<FocusSession, "id"> | null } {
   try {
@@ -52,63 +32,6 @@ function loadState(): { state: TimerState; overdue: Omit<FocusSession, "id"> | n
   } catch {
     return { state: BASE_STATE, overdue: null };
   }
-}
-
-/**
- * 应用不在时已经走完的段:只补结算这一段本身,然后回到闲置。
- * 不连锁重放 slept-through 的休息/下一炷(那是凭空造数据),
- * 也不播通知与落印——此刻人并不在现场。
- */
-function settleOverdue(
-  s: TimerState,
-): { state: TimerState; session: Omit<FocusSession, "id"> | null } {
-  const idle: TimerState = {
-    ...s,
-    phase: "idle",
-    paused: false,
-    plannedSeconds: s.focusMinutes * 60,
-    startAt: null,
-    pausedAccum: 0,
-    pausedAt: null,
-    sessionStartAt: null,
-  };
-
-  if (s.phase === "idle" || s.startAt == null || s.paused) {
-    return { state: s, session: null };
-  }
-
-  // 段真实结束时刻:起点 + 计划时长 + 累计暂停
-  const end = s.startAt + s.plannedSeconds * 1000 + s.pausedAccum;
-  if (Date.now() < end) return { state: s, session: null };
-
-  const session: Omit<FocusSession, "id"> =
-    s.phase === "focus"
-      ? {
-          task_id: s.taskId,
-          mode: "focus",
-          started_at: new Date(s.sessionStartAt ?? s.startAt).toISOString(),
-          ended_at: new Date(end).toISOString(),
-          planned_seconds: s.plannedSeconds,
-          actual_seconds: s.plannedSeconds,
-          status: "completed",
-        }
-      : {
-          task_id: null,
-          mode: "break",
-          started_at: new Date(s.startAt).toISOString(),
-          ended_at: new Date(end).toISOString(),
-          planned_seconds: s.plannedSeconds,
-          actual_seconds: s.plannedSeconds,
-          status: "completed",
-        };
-
-  return { state: idle, session };
-}
-
-function elapsedOf(s: TimerState, now: number): number {
-  if (s.startAt == null) return 0;
-  const end = s.pausedAt ?? now;
-  return Math.max(0, end - s.startAt - s.pausedAccum);
 }
 
 export function formatClock(totalSeconds: number): string {
@@ -141,15 +64,19 @@ function persistSession(
 interface UseTimerOptions {
   /** 一个专注番茄入库后回调(如刷新任务累计) */
   onFocusComplete?: () => void;
+  /** 今日已功成炷数(不含正在进行的一段),决定功成后是短歇还是长歇 */
+  completedToday?: number;
 }
 
-export function useTimer({ onFocusComplete }: UseTimerOptions = {}) {
+export function useTimer({ onFocusComplete, completedToday = 0 }: UseTimerOptions = {}) {
   const [restored] = useState(loadState);
   const [state, setState] = useState<TimerState>(restored.state);
   const [now, setNow] = useState(() => Date.now());
   const [celebrateKey, setCelebrateKey] = useState(0);
   /** 已结算过的段标识(相 + 起点),防止同一段被连续 tick 重复入库 */
   const completedRef = useRef<string | null>(null);
+  const completedTodayRef = useRef(completedToday);
+  completedTodayRef.current = completedToday;
 
   // 关闭期间走完的那一段在这里补记一次;回调要等挂载后才能拿到最新的刷新函数
   const overdueRef = useRef(restored.overdue);
@@ -195,20 +122,21 @@ export function useTimer({ onFocusComplete }: UseTimerOptions = {}) {
 
       // 先推进状态,再异步入库:写库失败不影响换相,否则会卡在 00:00 反复重试
       if (s.phase === "focus") {
-        notify("一炷功成", "宜小憩片刻");
+        const long = isLongBreak(completedTodayRef.current);
+        notify("一炷功成", long ? "宜起身长歇" : "宜小憩片刻");
         setCelebrateKey((k) => k + 1);
         setState({
           ...s,
           phase: "break",
           paused: false,
-          plannedSeconds: BREAK_MINUTES * 60,
+          plannedSeconds: (long ? LONG_BREAK_MINUTES : BREAK_MINUTES) * 60,
           startAt: nowMs,
           pausedAccum: 0,
           pausedAt: null,
           sessionStartAt: null,
         });
       } else if (s.phase === "break") {
-        notify("小憩毕", "宜再课一炷");
+        notify(isLongBreakSegment(s) ? "长歇毕" : "小憩毕", "宜再课一炷");
         setState({
           ...s,
           phase: "idle",
@@ -249,7 +177,8 @@ export function useTimer({ onFocusComplete }: UseTimerOptions = {}) {
       const remaining = Math.ceil(
         (state.plannedSeconds * 1000 - elapsedOf(state, now)) / 1000,
       );
-      const label = state.phase === "break" ? "小憩" : "专注";
+      const label =
+        state.phase === "focus" ? "专注" : isLongBreakSegment(state) ? "长歇" : "小憩";
       title = `${formatClock(remaining)} · ${label} · 坐香`;
     }
     if (title === lastTitleRef.current) return;
@@ -450,6 +379,8 @@ export function useTimer({ onFocusComplete }: UseTimerOptions = {}) {
     remainingSeconds,
     /** 已进行比例 0~1 */
     progress,
+    /** 当前这段休息是不是长歇 */
+    longBreak: isLongBreakSegment(state),
     celebrateKey,
     actions,
   };

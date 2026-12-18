@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { listDailyFocus, type DailyFocus } from "@/lib/db";
+import { listDailyFocus, listTaskFocus, type DailyFocus, type TaskFocus } from "@/lib/db";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useToday } from "@/lib/useToday";
@@ -25,6 +25,7 @@ function localDay(offsetDays: number): { key: string; d: Date } {
 /** 检历:近十四日连成一排山峦,同基线逐日可比 */
 export function StatsView() {
   const [rows, setRows] = useState<DailyFocus[] | null>(null);
+  const [tasks, setTasks] = useState<TaskFocus[]>([]);
   const day = useToday();
   const id = useId();
 
@@ -32,6 +33,9 @@ export function StatsView() {
     listDailyFocus(DAYS)
       .then(setRows)
       .catch(() => setRows([]));
+    listTaskFocus(DAYS)
+      .then(setTasks)
+      .catch(() => setTasks([]));
   }, [day]);
 
   if (rows === null) return null;
@@ -166,6 +170,28 @@ export function StatsView() {
           </span>
           <span>今日</span>
         </div>
+      </div>
+
+      {/* 诸课:同一时段里各日课的炷数与时长,只分行不画柱 */}
+      <div>
+        <div className="mb-3 text-[11px] tracking-[0.3em] text-muted-foreground">
+          近十四日 · 诸课
+        </div>
+        <ul>
+          {tasks.map((t) => (
+            <li
+              key={t.task_id ?? "none"}
+              className="flex items-baseline justify-between gap-4 border-b border-ink/15 py-2.5"
+            >
+              <span className="min-w-0 truncate text-[14px] tracking-[0.06em]">
+                {t.title ?? "自在课"}
+              </span>
+              <span className="shrink-0 text-[11px] tracking-[0.15em] text-muted-foreground tabular-nums">
+                {t.tomatoes} 炷 · {formatDuration(t.seconds)}
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );

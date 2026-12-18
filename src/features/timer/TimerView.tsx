@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils";
 import { cnNum } from "@/lib/format";
 import { InkRing } from "@/components/InkRing";
 import {
-  BREAK_MINUTES,
   FOCUS_CHOICES,
   formatClock,
   type useTimer,
@@ -47,7 +46,7 @@ function Clock({ text }: { text: string }) {
 
 /** 今日:时间悬在天光里,脚下是随相位流转的空山 */
 export function TimerView({ timer, tasks }: TimerViewProps) {
-  const { state, remainingSeconds, progress, actions } = timer;
+  const { state, remainingSeconds, progress, longBreak, actions } = timer;
   const idle = state.phase === "idle";
   const break_ = state.phase === "break";
   const paused = state.paused;
@@ -57,7 +56,7 @@ export function TimerView({ timer, tasks }: TimerViewProps) {
 
   const burnt = Math.min(10, Math.max(1, Math.ceil(progress * 10)));
   const head = break_
-    ? `小憩 · ${cnNum(BREAK_MINUTES)}分钟`
+    ? `${longBreak ? "长歇" : "小憩"} · ${cnNum(Math.round(state.plannedSeconds / 60))}分钟`
     : `${idle ? "起课" : "专注"} · ${subject}`;
   const burntText =
     idle || paused ? "" : ` · 已${break_ ? "过" : "燃"}${CN_TEN[burnt - 1]}成`;

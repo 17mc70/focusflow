@@ -36,6 +36,7 @@ export default function App() {
       refresh();
       refreshToday();
     },
+    completedToday: today.tomatoes,
   });
 
   useEffect(() => {
@@ -77,7 +78,9 @@ export default function App() {
       data-hour={hourBand}
     >
       <Masthead view={view} onChange={setView} />
-      <main className="relative flex-1 overflow-hidden">
+      {/* clip 而非 hidden:雨层斜着伸出纸面约两百像素,overflow-hidden 的盒子仍可被焦点或脚本滚动,会把倒计时顶出视野。
+          clip 之后它不再是滚动容器,min-height:auto 会按内容算而撑破版面,所以要配 min-h-0 */}
+      <main className="relative min-h-0 flex-1 overflow-clip">
         {/* 日课簿与检历页底留一重极淡远山,换页不出画 */}
         {view !== "timer" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[176px] opacity-50" aria-hidden>
