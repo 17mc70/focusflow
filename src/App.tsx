@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Masthead, type ViewId } from "@/components/Masthead";
 import { FooterBar } from "@/components/FooterBar";
+import { MountainRange } from "@/components/MountainScene";
 import { TimerView } from "@/features/timer/TimerView";
 import { useTimer } from "@/features/timer/useTimer";
 import { TasksView } from "@/features/tasks/TasksView";
@@ -8,6 +9,7 @@ import { useTasks } from "@/features/tasks/useTasks";
 import { StatsView } from "@/features/stats/StatsView";
 import { listDailyFocus } from "@/lib/db";
 import { useTheme } from "@/lib/useTheme";
+import { useHourBand } from "@/lib/useHourBand";
 import { useToday } from "@/lib/useToday";
 
 export default function App() {
@@ -65,13 +67,25 @@ export default function App() {
   }, []);
 
   const todoTasks = tasks.filter((t) => t.status === "todo");
+  const hourBand = useHourBand();
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div
+      className="app flex h-screen flex-col overflow-hidden"
+      data-phase={timer.state.phase}
+      data-paused={timer.state.paused ? "true" : undefined}
+      data-hour={hourBand}
+    >
       <Masthead view={view} onChange={setView} />
       <main className="relative flex-1 overflow-hidden">
+        {/* 日课簿与检历页底留一重极淡远山,换页不出画 */}
+        {view !== "timer" && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[176px] opacity-50" aria-hidden>
+            <MountainRange phase={timer.state.phase} className="h-full" faint />
+          </div>
+        )}
         {view === "timer" ? (
-          <TimerView timer={timer} tasks={todoTasks} today={today} />
+          <TimerView timer={timer} tasks={todoTasks} />
         ) : view === "tasks" ? (
           <TasksView
             tasks={tasks}

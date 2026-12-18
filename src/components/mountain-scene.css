@@ -1,0 +1,173 @@
+/* 空山:远中近三重山、两条雾带、一轮月、一只归鸟。
+   画幅以 1000×208 为基准,随所在弹性带拉伸;浓淡全部读根节点的相位变量 */
+
+.range {
+  position: relative;
+  pointer-events: none;
+}
+
+/* 月:藏在远山之后,只露出上半 —— 月出东山 */
+.moon {
+  position: absolute;
+  left: 10.4%;
+  top: calc(12% - 40px);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  translate: -50% 0;
+  background: radial-gradient(circle at 42% 40%, #fffdf4, #f6eed6 62%, #efe5c8);
+  box-shadow: 0 0 0 1px rgb(38 51 58 / 0.08), 0 0 26px 8px rgb(250 244 224 / 0.6);
+  opacity: var(--op-moon);
+  transition: opacity 2.5s ease;
+}
+
+.ridge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 2.5s ease, filter 2.5s ease;
+  will-change: opacity;
+}
+.ridge stop {
+  transition: stop-color 1.5s ease;
+}
+.ridge-far {
+  opacity: var(--op-far);
+  filter: blur(2.4px) saturate(var(--scene-sat));
+}
+.ridge-mid {
+  opacity: var(--op-mid);
+  filter: blur(0.7px) saturate(var(--scene-sat));
+}
+.ridge-near {
+  opacity: var(--op-near);
+  filter: saturate(var(--scene-sat));
+}
+
+/* 雾带:比画幅更宽,两端探出窗外。上下两团雾各自行走,快慢相反,浓淡不匀 */
+.mist {
+  position: absolute;
+  left: -18%;
+  width: 136%;
+  filter: blur(16px) saturate(var(--scene-sat));
+  transition: opacity 2.5s ease, filter 2.5s ease;
+  will-change: opacity;
+}
+.mist::before,
+.mist::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.mist::before {
+  background:
+    radial-gradient(40% 100% at 12% 50%, var(--paper-now) 0%, transparent 72%),
+    radial-gradient(32% 100% at 44% 50%, var(--paper-now) 0%, transparent 70%),
+    radial-gradient(46% 100% at 80% 50%, var(--paper-now) 0%, transparent 74%);
+  animation: mist-drift 90s ease-in-out infinite alternate;
+}
+.mist::after {
+  background:
+    radial-gradient(36% 100% at 28% 50%, var(--paper-now) 0%, transparent 70%),
+    radial-gradient(44% 100% at 62% 50%, var(--paper-now) 0%, transparent 74%),
+    radial-gradient(30% 100% at 96% 50%, var(--paper-now) 0%, transparent 70%);
+  animation: mist-drift 64s ease-in-out infinite alternate-reverse;
+}
+.mist-a {
+  top: 29%;
+  height: 43%;
+  opacity: var(--op-mist-a);
+}
+.mist-b {
+  top: 54%;
+  height: 38%;
+  opacity: var(--op-mist-b);
+}
+
+/* 归鸟:小憩开始时掠过远山一次 */
+.bird {
+  position: absolute;
+  top: -6%;
+  left: 100%;
+  width: 14px;
+  height: 7px;
+  opacity: 0;
+  color: var(--pine);
+  animation: bird-fly 4.5s ease-in-out forwards;
+}
+.bird svg {
+  display: block;
+  animation: bird-flap 0.42s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+
+/* 雨:四层竖直细丝,整体斜八度;靠遮罩切成断续的雨点 */
+.rain {
+  position: absolute;
+  inset: -16%;
+  z-index: 6;
+  pointer-events: none;
+  transform: rotate(8deg);
+  opacity: calc(var(--op-rain) * var(--rain-now, 0.7));
+  transition: opacity 2.5s ease;
+}
+.rain i {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 21px,
+    var(--rain) 21px 22px,
+    transparent 22px 46px
+  );
+  mask-image: repeating-linear-gradient(180deg, #000 0 13px, transparent 13px 46px);
+  animation: rain-fall 0.62s linear infinite;
+}
+.rain i:nth-child(2) {
+  background-position: 23px 0;
+  mask-position: 0 23px;
+  /* 雨势渐小:越近尾声,层越少 */
+  opacity: calc((var(--rain-now, 0.7) - 0.6) * 4);
+}
+.rain i:nth-child(3),
+.rain i:nth-child(4) {
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 37px,
+    var(--rain) 37px 38px,
+    transparent 38px 64px
+  );
+  mask-image: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 46px);
+  mask-position: 0 10px;
+  animation-duration: 1.05s;
+  opacity: 0.55;
+}
+.rain i:nth-child(4) {
+  background-position: 31px 0;
+  mask-position: 0 36px;
+  opacity: calc((var(--rain-now, 0.7) - 0.4) * 2.2);
+}
+
+@keyframes mist-drift {
+  from { translate: -4% 0; }
+  to { translate: 4% 0; }
+}
+
+@keyframes bird-fly {
+  0% { opacity: 0; translate: 0 0; }
+  8% { opacity: 0.75; }
+  92% { opacity: 0.75; }
+  100% { opacity: 0; translate: calc(-100vw - 40px) -18px; }
+}
+
+@keyframes bird-flap {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.35); }
+}
+
+@keyframes rain-fall {
+  from { translate: 0 0; }
+  to { translate: 0 46px; }
+}

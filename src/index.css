@@ -5,12 +5,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* 坐香历主题:民间木刻历书
-   竹纸底 / 玄墨宋体 / 朱红刊头 / 石青休息相 / 朱批正字 */
+/* 坐香历主题:历骨山境
+   一幅随相位流转的空山长卷 —— 纸为天,墨为山,朱只作印与朱批 */
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: "Noto Serif SC Variable", "Noto Serif SC", "SimSun", serif;
-    --font-brush: "KaiTi", "STKaiti", "Noto Serif SC Variable", serif;
+    --font-brush: "STXingkai", "KaiTi", "STKaiti", "Noto Serif SC Variable", serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -47,12 +47,6 @@
     --color-cinnabar-deep: var(--cinnabar-deep);
     --color-ink: var(--ink);
     --color-paper-raise: var(--paper-raise);
-    --color-azurite: var(--azurite);
-    --color-zhu-red: var(--zhu-red);
-    --color-masthead: var(--masthead-bg);
-    --color-masthead-fg: var(--masthead-fg);
-    --color-footer: var(--footer-bg);
-    --color-footer-fg: var(--footer-fg);
     --radius-sm: calc(var(--radius) * 0.75);
     --radius-md: calc(var(--radius) * 1);
     --radius-lg: calc(var(--radius) * 1.6);
@@ -65,25 +59,81 @@
 @theme {
     --animate-in-up: fade-in-up 0.4s ease-out both;
     --animate-zhu-draw: zhu-draw 0.55s ease-out both;
-    --animate-zhu-flash: zhu-flash 0.9s ease-out both;
-    --animate-stamp-in: stamp-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+    --animate-ink-in: ink-in 0.55s ease-out both;
+    --animate-ring-draw: ring-draw 0.45s ease-out both;
+    --animate-frame-draw: frame-draw 0.6s ease-out both;
+    --animate-pop-in: pop-in 0.25s ease-out both;
 }
 
 :root {
-    /* 月白:素纸微青,墨转蓝黑,朱砂只作细笔 */
+    /* 花青(默认):冷白纸,墨里带青 —— 雨后洗过的青山 */
+    --background: #f6f8f7;
+    --foreground: #26333a;
+    --card: #fbfcfb;
+    --card-foreground: #26333a;
+    --popover: #fbfcfb;
+    --popover-foreground: #26333a;
+    --primary: #b03a2a;
+    --primary-foreground: #fdfcf9;
+    --secondary: #e8eeec;
+    --secondary-foreground: #26333a;
+    --muted: #e8eeec;
+    --muted-foreground: #5c6b70; /* 茶墨,纸面上 ≥4.5:1 */
+    --accent: #dfe8e4;
+    --accent-foreground: #26333a;
+    --destructive: #8a2a1e;
+    --border: #26333a2e;
+    --input: #26333a24;
+    --ring: #b03a2a;
+    --chart-1: #b03a2a;
+    --chart-2: #4a7077;
+    --chart-3: #6b7a7d;
+    --chart-4: #8a7f68;
+    --chart-5: #8a5a4e;
+    --radius: 0.125rem;
+    --sidebar: #e8eeec;
+    --sidebar-foreground: #26333a;
+    --sidebar-primary: #b03a2a;
+    --sidebar-primary-foreground: #fdfcf9;
+    --sidebar-accent: #dfe8e4;
+    --sidebar-accent-foreground: #26333a;
+    --sidebar-border: #26333a24;
+    --sidebar-ring: #b03a2a;
+
+    --cinnabar: #b03a2a;
+    --cinnabar-deep: #8a2a1e;
+    --ink: #26333a;
+    --paper-raise: #fbfcfb;
+
+    /* 山:远淡近浓,自峰顶向山脚褪进雾里 */
+    --ridge-far: #8fa6ac;
+    --ridge-mid: #5b7a83;
+    --ridge-near: #2c424a;
+    --pine: #203237;
+
+    /* 雨:淡墨细丝 */
+    --rain: color-mix(in srgb, var(--ink) 30%, transparent);
+
+    /* 滚动条:一道淡墨 */
+    --scroll-thumb: color-mix(in srgb, var(--ink) 20%, transparent);
+    --scroll-thumb-hover: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+
+/* 水墨:月白纸,纯墨,最空 */
+[data-theme="shuimo"] {
     --background: #f6f7f4;
     --foreground: #2e373a;
-    --card: #fdfefc;
+    --card: #fcfcfa;
     --card-foreground: #2e373a;
-    --popover: #fdfefc;
+    --popover: #fcfcfa;
     --popover-foreground: #2e373a;
     --primary: #b03a2a;
     --primary-foreground: #fdfcf9;
-    --secondary: #eef2ef;
+    --secondary: #eceeeb;
     --secondary-foreground: #2e373a;
-    --muted: #eef2ef;
-    --muted-foreground: #59676b; /* 茶墨,纸面上 ≥4.5:1 */
-    --accent: #e7eeea;
+    --muted: #eceeeb;
+    --muted-foreground: #59676b;
+    --accent: #e5e8e4;
     --accent-foreground: #2e373a;
     --destructive: #8a2a1e;
     --border: #2e373a2e;
@@ -94,160 +144,40 @@
     --chart-3: #6b7a7d;
     --chart-4: #8a7f68;
     --chart-5: #8a5a4e;
-    --radius: 0.125rem;
-    --sidebar: #eef2ef;
+    --sidebar: #eceeeb;
     --sidebar-foreground: #2e373a;
     --sidebar-primary: #b03a2a;
     --sidebar-primary-foreground: #fdfcf9;
-    --sidebar-accent: #e7eeea;
+    --sidebar-accent: #e5e8e4;
     --sidebar-accent-foreground: #2e373a;
     --sidebar-border: #2e373a24;
     --sidebar-ring: #b03a2a;
 
-    /* 历书专属 */
     --cinnabar: #b03a2a;
     --cinnabar-deep: #8a2a1e;
     --ink: #2e373a;
-    --paper-raise: #fdfefc;
-    --azurite: #4a7077;
-
-    /* 刊头:纸底 + 朱丝栏,不再是实色横栏 */
-    --masthead-bg: #f6f7f4;
-    --masthead-fg: #2e373a;
-    --masthead-sub: #59676b;
-    --masthead-hair: #2e373a30;
-    --masthead-rule: #b03a2a6b;
-
-    /* 页脚:浅纸底,朱笔记账 */
-    --footer-bg: #eef2ef;
-    --footer-fg: #59676b;
-    --footer-strong: #8a2a1e;
-    --footer-hair: #2e373a1f;
-    --zhu-red: #b03a2a;
-
-    /* 印章与宜忌:实心朱砂,全局唯一重音 */
-    --seal-bg: #b03a2a;
-    --seal-fg: #fdfcf9;
-    --seal-edge: inset 0 0 0 2.5px #f6f7f48c, 0 2px 6px #2e373a26;
-    --seal-break-bg: #4a7077;
-    --seal-break-fg: #fdfcf9;
-    --seal-break-edge: inset 0 0 0 2.5px #f6f7f48c, 0 2px 6px #2e373a26;
-    --chip-yi-bg: #b03a2a;
-    --chip-yi-fg: #fdfcf9;
-    --chip-yi-ring: #b03a2a;
-    --chip-ji-bg: #2e373a;
-    --chip-ji-fg: #fdfcf9;
-    --chip-ji-ring: #2e373a;
-    --chip-break-bg: #4a7077;
-    --chip-break-fg: #fdfcf9;
-    --chip-break-ring: #4a7077;
-
-    /* 套印重影:墨晕而非色块 */
-    --ghost-idle: 2px 2px 0 rgba(176,58,42,.14);
-    --ghost-focus: 3px 3px 0 rgba(176,58,42,.28);
-    --ghost-break: 3px 3px 0 rgba(74,112,119,.34);
-
-    /* 滚动条 */
-    --scroll-track: #eef2ef;
-    --scroll-thumb: #c2cdc8;
-    --scroll-thumb-hover: #a4b3ae;
+    --paper-raise: #fcfcfa;
+    --ridge-far: #a9aeae;
+    --ridge-mid: #747c7c;
+    --ridge-near: #393f40;
+    --pine: #2f3536;
 }
 
-/* 雨过天青:汝窑青瓷底,印章与宜忌全改描边,最飘渺 */
-[data-theme="tianqing"] {
-    --background: #eaf1ef;
-    --foreground: #2d3a39;
-    --card: #f7fbf9;
-    --card-foreground: #2d3a39;
-    --popover: #f7fbf9;
-    --popover-foreground: #2d3a39;
-    --primary: #a8412f;
-    --primary-foreground: #fdfcf9;
-    --secondary: #dfe9e6;
-    --secondary-foreground: #2d3a39;
-    --muted: #dfe9e6;
-    --muted-foreground: #556765;
-    --accent: #d5e2de;
-    --accent-foreground: #2d3a39;
-    --destructive: #832f20;
-    --border: #2d3a392e;
-    --input: #2d3a3924;
-    --ring: #a8412f;
-    --chart-1: #a8412f;
-    --chart-2: #436a6a;
-    --chart-3: #6b7a78;
-    --chart-4: #8a7f68;
-    --chart-5: #8a5a4e;
-    --sidebar: #dfe9e6;
-    --sidebar-foreground: #2d3a39;
-    --sidebar-primary: #a8412f;
-    --sidebar-primary-foreground: #fdfcf9;
-    --sidebar-accent: #d5e2de;
-    --sidebar-accent-foreground: #2d3a39;
-    --sidebar-border: #2d3a3924;
-    --sidebar-ring: #a8412f;
-
-    --cinnabar: #a8412f;
-    --cinnabar-deep: #832f20;
-    --ink: #2d3a39;
-    --paper-raise: #f7fbf9;
-    --azurite: #436a6a;
-
-    --masthead-bg: #eaf1ef;
-    --masthead-fg: #2d3a39;
-    --masthead-sub: #556765;
-    --masthead-hair: #2d3a3930;
-    --masthead-rule: #a8412f66;
-
-    --footer-bg: #dfe9e6;
-    --footer-fg: #556765;
-    --footer-strong: #832f20;
-    --footer-hair: #2d3a391f;
-    --zhu-red: #a8412f;
-
-    /* 描边印:一线朱 + 内嵌细环,不至空框 */
-    --seal-bg: transparent;
-    --seal-fg: #a8412f;
-    --seal-edge: inset 0 0 0 1.5px #a8412f, inset 0 0 0 5px #eaf1ef,
-      inset 0 0 0 6px #a8412f59;
-    --seal-break-bg: transparent;
-    --seal-break-fg: #436a6a;
-    --seal-break-edge: inset 0 0 0 1.5px #436a6a, inset 0 0 0 5px #eaf1ef,
-      inset 0 0 0 6px #436a6a59;
-    --chip-yi-bg: transparent;
-    --chip-yi-fg: #a8412f;
-    --chip-yi-ring: #a8412f;
-    --chip-ji-bg: transparent;
-    --chip-ji-fg: #2d3a39;
-    --chip-ji-ring: #2d3a3973;
-    --chip-break-bg: transparent;
-    --chip-break-fg: #436a6a;
-    --chip-break-ring: #436a6a;
-
-    --ghost-idle: 2px 2px 0 rgba(168,65,47,.12);
-    --ghost-focus: 3px 3px 0 rgba(168,65,47,.26);
-    --ghost-break: 3px 3px 0 rgba(67,106,106,.32);
-
-    --scroll-track: #dfe9e6;
-    --scroll-thumb: #b3c6c1;
-    --scroll-thumb-hover: #94aaa5;
-}
-
-/* 素白:最净的白纸,只余朱墨二字 */
-[data-theme="subai"] {
-    --background: #f8f7f4;
+/* 浅绛:暖宣纸,墨里带一点赭石,秋山暮色 */
+[data-theme="qianjiang"] {
+    --background: #f8f5ee;
     --foreground: #33343a;
-    --card: #fdfcfa;
+    --card: #fcfaf5;
     --card-foreground: #33343a;
-    --popover: #fdfcfa;
+    --popover: #fcfaf5;
     --popover-foreground: #33343a;
     --primary: #b23a2b;
     --primary-foreground: #fdfcf9;
-    --secondary: #f1f0ec;
+    --secondary: #efeae1;
     --secondary-foreground: #33343a;
-    --muted: #f1f0ec;
+    --muted: #efeae1;
     --muted-foreground: #5f6068;
-    --accent: #ebeae5;
+    --accent: #ebe5da;
     --accent-foreground: #33343a;
     --destructive: #8c2b1d;
     --border: #33343a2b;
@@ -258,11 +188,11 @@
     --chart-3: #6f716f;
     --chart-4: #8a7f68;
     --chart-5: #8a5a4e;
-    --sidebar: #f1f0ec;
+    --sidebar: #efeae1;
     --sidebar-foreground: #33343a;
     --sidebar-primary: #b23a2b;
     --sidebar-primary-foreground: #fdfcf9;
-    --sidebar-accent: #ebeae5;
+    --sidebar-accent: #ebe5da;
     --sidebar-accent-foreground: #33343a;
     --sidebar-border: #33343a21;
     --sidebar-ring: #b23a2b;
@@ -270,47 +200,73 @@
     --cinnabar: #b23a2b;
     --cinnabar-deep: #8c2b1d;
     --ink: #33343a;
-    --paper-raise: #fdfcfa;
-    --azurite: #46596b;
+    --paper-raise: #fcfaf5;
+    --ridge-far: #b7ab99;
+    --ridge-mid: #8d7d6a;
+    --ridge-near: #4c4139;
+    --pine: #3f352d;
+}
 
-    --masthead-bg: #f8f7f4;
-    --masthead-fg: #33343a;
-    --masthead-sub: #5f6068;
-    --masthead-hair: #33343a2e;
-    --masthead-rule: #b23a2b5c;
+/* ===== 相位与时辰:只改变量,画面各层自己过渡 =====
+   根节点挂 data-phase(idle|focus|break) / data-paused / data-hour */
+.app {
+    --paper-hour: var(--background);
+    --paper-now: var(--paper-hour);
+    --op-far: 0.55;
+    --op-mid: 0.8;
+    --op-near: 0.88;
+    --op-mist-a: 0.85;
+    --op-mist-b: 0.6;
+    --op-rain: 0;
+    --op-moon: var(--moon-base);
+    --moon-base: 0;
+    --scene-sat: 1;
+    background: var(--paper-now);
+    transition: background-color 1.5s ease;
+}
 
-    --footer-bg: #f1f0ec;
-    --footer-fg: #5f6068;
-    --footer-strong: #8c2b1d;
-    --footer-hair: #33343a1c;
-    --zhu-red: #b23a2b;
+/* 时辰:只偏纸色,夜里出月 */
+.app[data-hour="morning"] {
+    --paper-hour: color-mix(in srgb, var(--background), #dbe7ee 30%);
+}
+.app[data-hour="dusk"] {
+    --paper-hour: color-mix(in srgb, var(--background), #f0dcc0 34%);
+}
+.app[data-hour="night"] {
+    --paper-hour: color-mix(in srgb, var(--background), #d6dfe9 26%);
+    --moon-base: 0.6;
+}
 
-    /* 更细的一线朱:双线印 */
-    --seal-bg: transparent;
-    --seal-fg: #b23a2b;
-    --seal-edge: inset 0 0 0 1px #b23a2b, inset 0 0 0 4px #f8f7f4,
-      inset 0 0 0 5px #b23a2b47;
-    --seal-break-bg: transparent;
-    --seal-break-fg: #46596b;
-    --seal-break-edge: inset 0 0 0 1px #46596b, inset 0 0 0 4px #f8f7f4,
-      inset 0 0 0 5px #46596b47;
-    --chip-yi-bg: transparent;
-    --chip-yi-fg: #b23a2b;
-    --chip-yi-ring: #b23a2b99;
-    --chip-ji-bg: transparent;
-    --chip-ji-fg: #33343a;
-    --chip-ji-ring: #33343a59;
-    --chip-break-bg: transparent;
-    --chip-break-fg: #46596b;
-    --chip-break-ring: #46596b;
+/* 新雨:远山入雾,近山转润,谷里起雾,雨落 */
+.app[data-phase="focus"] {
+    --op-far: 0.42;
+    --op-mid: 0.95;
+    --op-near: 1;
+    --op-mist-a: 0.7;
+    --op-mist-b: 0.85;
+    --op-rain: 1;
+}
 
-    --ghost-idle: 2px 2px 0 rgba(178,58,43,.10);
-    --ghost-focus: 3px 3px 0 rgba(178,58,43,.22);
-    --ghost-break: 3px 3px 0 rgba(70,89,107,.30);
+/* 雨霁:雾散山清,天光放开,月更明 */
+.app[data-phase="break"] {
+    --op-far: 0.88;
+    --op-mid: 1;
+    --op-near: 1;
+    --op-mist-a: 0.28;
+    --op-mist-b: 0.22;
+    --op-moon: calc(var(--moon-base) * 1.6);
+    --paper-now: color-mix(in srgb, var(--paper-hour), #fff 50%);
+    transition-duration: 2.5s;
+}
 
-    --scroll-track: #f1f0ec;
-    --scroll-thumb: #cfcec8;
-    --scroll-thumb-hover: #b3b2ab;
+/* 雨住:雾与雨全部冻结,画面退一档色 */
+.app[data-paused="true"] {
+    --scene-sat: 0.65;
+}
+.app[data-paused="true"] .scene-anim,
+.app[data-paused="true"] .scene-anim::before,
+.app[data-paused="true"] .scene-anim::after {
+    animation-play-state: paused;
 }
 
 @keyframes fade-in-up {
@@ -324,20 +280,525 @@
     to { stroke-dashoffset: 0; }
 }
 
-/* 朱批闪现并保持:两下轻闪,随后留住 */
-@keyframes zhu-flash {
-    0% { opacity: 0; }
-    18% { opacity: 1; }
-    36% { opacity: 0.35; }
-    54% { opacity: 1; }
-    72% { opacity: 0.55; }
-    100% { opacity: 1; }
+/* 落笔:墨迹由洇开到清晰 */
+@keyframes ink-in {
+    from { opacity: 0; filter: blur(8px); }
+    55% { opacity: 1; }
+    to { opacity: 1; filter: blur(0); }
 }
 
-/* 落印:干脆压下,不回弹 */
-@keyframes stamp-in {
-    0% { opacity: 0; transform: rotate(9deg) scale(1.7); }
-    100% { opacity: 1; transform: rotate(3deg) scale(1); }
+/* 朱笔圈点:一圈画出 */
+@keyframes ring-draw {
+    from { stroke-dashoffset: 100; }
+    to { stroke-dashoffset: 0; }
+}
+
+/* 正满:朱框一圈 */
+@keyframes frame-draw {
+    from { stroke-dashoffset: 100; opacity: 0; }
+    to { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes pop-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== 墨迹控件:无框无底,只靠墨色深浅应答 ===== */
+.brush-btn {
+    display: grid;
+    width: 96px;
+    height: 88px;
+    place-items: center;
+    /* 键盘聚焦时的墨环随此成圆,不套方框 */
+    border-radius: 50%;
+    cursor: pointer;
+}
+.brush-char {
+    font-family: var(--font-brush);
+    font-size: 64px;
+    line-height: 1;
+    color: var(--ink);
+    opacity: 0.82;
+    transition: opacity 0.25s ease, text-shadow 0.35s ease, transform 0.12s ease;
+}
+.brush-btn:hover .brush-char {
+    opacity: 1;
+    text-shadow: 0 0 4px color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.brush-btn:active .brush-char {
+    transform: scale(0.94);
+}
+
+/* 朱笔圈点:套在选中的字上,手绘感的一圈 */
+.ink-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+.ink-ring path {
+    fill: none;
+    stroke: var(--cinnabar);
+    stroke-width: 1.6px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 100;
+}
+.ink-ring.is-ghost {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+.ink-ring.is-ghost path {
+    stroke: var(--ink);
+    stroke-width: 1px;
+    stroke-dasharray: none;
+}
+.choice:not(.is-selected):hover .ink-ring.is-ghost {
+    opacity: 0.3;
+}
+
+/* 倒计时:悬在天光里,远距一眼可读;矮窗口里收一点,给山让位 */
+.clock {
+    font-size: clamp(96px, 17.4vh, 118px);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--ink);
+    opacity: 0.9;
+    user-select: none;
+    transition: opacity 2.5s ease;
+}
+.clock.is-paused {
+    opacity: 0.45;
+}
+
+/* 状态行:一行说尽相位、所课与火候;闲置时它就是择课的入口 */
+.status {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 24px;
+    margin-top: 18px;
+    font-size: 14px;
+    letter-spacing: 0.22em;
+    color: var(--muted-foreground);
+}
+.status-rest {
+    color: var(--cinnabar);
+    font-weight: 700;
+}
+.status-btn {
+    font-size: inherit;
+    letter-spacing: inherit;
+    color: var(--ink);
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+.status-btn:hover {
+    opacity: 0.7;
+}
+.caret {
+    display: inline-block;
+    margin-left: 8px;
+    border-left: 3.5px solid transparent;
+    border-right: 3.5px solid transparent;
+    border-top: 4.5px solid currentColor;
+    vertical-align: 2px;
+    opacity: 0.55;
+}
+.picker {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    z-index: 30;
+    min-width: 224px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 6px 0;
+    translate: -50% 0;
+    background: var(--paper-now);
+    border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.picker button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 16px;
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+.picker button:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.picker .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border: 1px solid var(--cinnabar);
+    border-radius: 50%;
+}
+.picker .is-active .dot {
+    background: var(--cinnabar);
+}
+
+/* 时长:三个淡墨数字,选中的被朱笔圈点。起课后整行淡出但占位 */
+.choices {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    gap: 28px;
+    margin-top: 20px;
+    transition: opacity 0.6s ease;
+}
+.choices.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+/* 择课浮层展开时,时长行让位 */
+.is-picking .choices {
+    opacity: 0.08;
+}
+.choice {
+    position: relative;
+    padding: 6px 12px;
+    font-size: 14px;
+    letter-spacing: 0.2em;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.choice:hover,
+.choice.is-selected {
+    color: var(--ink);
+}
+
+/* 主钮一排:弃课 — 坐 — 截课。两侧等宽,主钮恒在中轴 */
+.controls {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+    height: 88px;
+    margin-top: auto;
+}
+.side {
+    display: flex;
+    justify-content: center;
+    width: 112px;
+}
+.ghost {
+    font-size: 13px;
+    letter-spacing: 0.3em;
+    color: color-mix(in srgb, var(--ink) 60%, transparent);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.ghost:hover {
+    color: var(--ink);
+}
+.confirm {
+    display: flex;
+    gap: 14px;
+    font-size: 13px;
+    letter-spacing: 0.2em;
+}
+.confirm-yes {
+    color: var(--cinnabar-deep);
+    cursor: pointer;
+}
+.confirm-yes:hover {
+    text-decoration: underline;
+}
+.confirm-no {
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.confirm-no:hover {
+    color: var(--ink);
+}
+
+/* 底线输入:一道墨线常在,聚焦时朱线从左画出 */
+.ink-input {
+    width: 100%;
+    padding-bottom: 10px;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    outline: none;
+    caret-color: var(--cinnabar);
+    background:
+        linear-gradient(var(--cinnabar), var(--cinnabar)) no-repeat 0 100% / 0% 1px,
+        linear-gradient(
+            color-mix(in srgb, var(--ink) 40%, transparent),
+            color-mix(in srgb, var(--ink) 40%, transparent)
+        )
+        no-repeat 0 100% / 100% 1px;
+    transition: background-size 0.35s ease;
+}
+.ink-input:focus {
+    background-size: 100% 1px, 100% 1px;
+}
+.ink-input::placeholder {
+    color: var(--muted-foreground);
+}
+.ink-input.is-inline {
+    width: auto;
+    padding-bottom: 2px;
+}
+
+/* 日课勾选:淡墨圈里一道朱勾,勾销即功成 */
+.tick {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+}
+.tick svg {
+    display: block;
+}
+.tick-ring {
+    fill: none;
+    stroke: color-mix(in srgb, var(--ink) 28%, transparent);
+    stroke-width: 1;
+    transition: stroke 0.15s ease, opacity 0.2s ease;
+}
+.tick:hover .tick-ring {
+    stroke: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+.tick-mark {
+    fill: none;
+    stroke: var(--cinnabar);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    transition: stroke-dashoffset 0.35s ease;
+}
+.tick.is-done .tick-mark {
+    stroke-dashoffset: 0;
+}
+.tick.is-done .tick-ring {
+    opacity: 0;
+}
+
+.task-title {
+    flex: 1;
+    min-width: 0;
+    cursor: text;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    color: color-mix(in srgb, var(--ink) 90%, transparent);
+    transition: color 0.3s ease;
+}
+.task-title.is-done {
+    color: var(--muted-foreground);
+}
+/* 朱批勾销:一道朱线从左划过 */
+.strike {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: color-mix(in srgb, var(--cinnabar) 75%, transparent);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.45s ease;
+}
+.is-done .strike {
+    transform: scaleX(1);
+}
+
+/* 删:平时隐形,行悬停时现淡墨,再悬停转浓墨 */
+.ghost-delete {
+    flex: none;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: transparent;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.group:hover .ghost-delete {
+    color: var(--muted-foreground);
+}
+.group:hover .ghost-delete:hover {
+    color: var(--ink);
+}
+
+/* 检历的山峦图:峰高 = 当日专注时长 */
+.stats-ridge {
+    display: block;
+    width: 100%;
+    height: 132px;
+}
+
+/* 题款:右缘竖排两列,宜朱忌墨,款尾押一枚小印 */
+.colophon {
+    position: absolute;
+    top: 88px;
+    right: 28px;
+    z-index: 10;
+    writing-mode: vertical-rl;
+    font-size: 13px;
+    line-height: 1;
+    letter-spacing: 0.32em;
+    color: var(--muted-foreground);
+    pointer-events: none;
+}
+.colophon > span {
+    display: block;
+}
+.colophon > span + span {
+    margin-right: 9px;
+}
+.colophon i {
+    font-weight: 700;
+}
+.colophon .zhu {
+    color: var(--cinnabar);
+}
+.seal-mini {
+    display: inline-block;
+    width: 22px;
+    height: 22px;
+    margin-top: 14px;
+    border-radius: 3px;
+    background: var(--cinnabar);
+    color: #fdfcf9;
+    font-family: var(--font-brush);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 22px;
+    text-align: center;
+    transform: rotate(-3deg);
+}
+
+/* ===== 刊头与页脚:同一张纸的天地头,各一道发丝线 ===== */
+.masthead {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 20px;
+    height: 64px;
+    padding: 0 28px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.brand {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    color: var(--ink);
+}
+.dates {
+    padding-left: 20px;
+    border-left: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+    font-size: 12px;
+    line-height: 1.7;
+    letter-spacing: 0.08em;
+    color: var(--muted-foreground);
+}
+.dates b {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+}
+.tabs {
+    position: relative;
+    display: flex;
+    gap: 28px;
+    margin-left: auto;
+}
+.tab {
+    padding: 6px 0 8px;
+    font-size: 13px;
+    letter-spacing: 0.28em;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.tab:hover,
+.tab.is-active {
+    color: var(--ink);
+}
+.tab.is-active {
+    font-weight: 700;
+}
+.tab-line {
+    position: absolute;
+    bottom: 0;
+    width: 0;
+    height: 1px;
+    background: var(--cinnabar);
+    transition: left 0.35s cubic-bezier(0.4, 0, 0.2, 1), width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.footer {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 20px;
+    height: 56px;
+    padding: 0 28px;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground);
+    border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.tally b {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+}
+.zheng-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.zheng-frame {
+    fill: none;
+    stroke: var(--cinnabar);
+    stroke-width: 1.2;
+    stroke-dasharray: 100;
+}
+.themes {
+    display: flex;
+    gap: 18px;
+    margin-left: auto;
+}
+.theme {
+    position: relative;
+    padding: 5px 8px;
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    color: var(--muted-foreground);
+    opacity: 0.7;
+    cursor: pointer;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+.theme:hover,
+.theme.is-active {
+    opacity: 1;
+    color: var(--ink);
 }
 
 @layer base {
@@ -347,23 +808,33 @@
   html {
     @apply font-sans;
     color-scheme: light;
-    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    scrollbar-color: var(--scroll-thumb) transparent;
     }
   body {
-    /* 纸面无纹:飘渺靠留白,不靠肌理 */
     background: var(--background);
     @apply text-foreground;
     }
   ::selection {
-    background: var(--cinnabar);
-    color: var(--primary-foreground);
+    background: color-mix(in srgb, var(--ink) 16%, transparent);
+    color: inherit;
     }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: var(--scroll-track); }
-  ::-webkit-scrollbar-thumb {
-    background: var(--scroll-thumb);
-    border: 2px solid var(--scroll-track);
-    border-radius: 5px;
+  :focus-visible {
+    outline: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+    outline-offset: 3px;
     }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+  /* 宣纸纹:一层极淡的颗粒,盖住渐变断层,也添一点纸感 */
+  .app::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-size: 180px 180px;
+    }
 }

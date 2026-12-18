@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import solarLunar from "solarlunar-es";
 import { cn } from "@/lib/utils";
 import { greeting } from "@/lib/format";
@@ -17,11 +17,9 @@ const ITEMS: { id: ViewId; label: string }[] = [
   { id: "stats", label: "检历" },
 ];
 
-const COMING = "手账";
-
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
-/** 刊头:纸底朱丝栏,朱红只作一线与选中一竖 */
+/** 刊头:同一张纸的天头。刊名、两种历,一道朱线跟着页签走 */
 export function Masthead({ view, onChange }: MastheadProps) {
   const now = useToday();
   const lunar = useMemo(
@@ -35,32 +33,26 @@ export function Masthead({ view, onChange }: MastheadProps) {
     [now],
   );
 
-  return (
-    <header
-      className="relative z-20 flex h-[78px] shrink-0 items-center gap-5 bg-masthead px-7"
-      style={{ borderBottom: "1.5px solid var(--masthead-rule)" }}
-    >
-      <div className="text-masthead-fg">
-        <div className="text-[26px] font-black leading-none tracking-[0.26em]">
-          坐香历
-        </div>
-        <div
-          className="mt-1.5 text-[10px] tracking-[0.42em]"
-          style={{ color: "var(--masthead-sub)" }}
-        >
-          逐日一页 · 朱批记课
-        </div>
-      </div>
+  const navRef = useRef<HTMLElement>(null);
+  const [line, setLine] = useState({ left: 0, width: 0 });
 
-      <div
-        className="pl-5 text-[12px] leading-[1.8] tracking-[0.08em]"
-        style={{
-          borderLeft: "1px solid var(--masthead-hair)",
-          color: "var(--masthead-sub)",
-        }}
-      >
-        <div className="text-[15px] font-bold tracking-[0.12em]">
-          {lunar.gzYear}年 {lunar.monthCn}{lunar.dayCn}
+  // 朱线的落点:页签宽减去末字后多出的一个字距
+  useLayoutEffect(() => {
+    const el = navRef.current?.querySelector<HTMLElement>(".tab.is-active");
+    if (!el) return;
+    const gap = parseFloat(getComputedStyle(el).letterSpacing) || 0;
+    setLine({ left: el.offsetLeft, width: el.offsetWidth - gap });
+  }, [view]);
+
+  return (
+    <header className="masthead">
+      <span className="brand">坐香历</span>
+
+      <div className="dates">
+        <div>
+          <b>
+            {lunar.gzYear}年 {lunar.monthCn}{lunar.dayCn}
+          </b>
         </div>
         <div>
           {now.getFullYear()}年{now.getMonth() + 1}月{now.getDate()}日 星期
@@ -68,34 +60,18 @@ export function Masthead({ view, onChange }: MastheadProps) {
         </div>
       </div>
 
-      <nav className="ml-auto flex items-center gap-7">
+      <nav ref={navRef} className="tabs">
         {ITEMS.map(({ id, label }) => (
           <button
             key={id}
             onClick={() => onChange(id)}
-            className={cn(
-              "relative pb-1 text-[13px] tracking-[0.28em] transition-colors",
-              view === id
-                ? "font-bold text-cinnabar"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            aria-current={view === id ? "page" : undefined}
+            className={cn("tab", view === id && "is-active")}
           >
             {label}
-            {view === id && (
-              <span
-                aria-hidden
-                className="absolute inset-x-0 -bottom-0.5 h-px bg-cinnabar"
-              />
-            )}
           </button>
         ))}
-        <button
-          disabled
-          title="开发中"
-          className="cursor-not-allowed text-[13px] tracking-[0.28em] text-muted-foreground/45"
-        >
-          {COMING}
-        </button>
+        <span className="tab-line" aria-hidden style={line} />
       </nav>
     </header>
   );
