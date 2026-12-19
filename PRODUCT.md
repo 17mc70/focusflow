@@ -10,7 +10,7 @@ web
 
 ## Stack
 
-既有代码库已回答：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4；数据经 tauri-plugin-sql 存本地 SQLite；系统通知用 plugin-notification。仓库里的 shadcn 组件脚手架（`src/components/ui/`）界面并未使用。
+既有代码库已回答：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4，不引入组件库；数据经 tauri-plugin-sql 存本地 SQLite；系统通知用 plugin-notification。
 
 ## Users
 

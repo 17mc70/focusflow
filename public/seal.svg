@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- 网页图标:一方朱印,里面是朱笔圈点的纸色圈(与界面里的 InkRing 同一条笔迹) -->
+  <rect x="4" y="4" width="92" height="92" rx="14" fill="#b03a2a"/>
+  <path
+    d="M78 6 C56 1 18 3 8 13 C-1 24 21 38 52 37 C81 36 99 27 96 15 C93 7 80 4 66 4"
+    transform="translate(8.84 33.6) scale(0.84)"
+    fill="none"
+    stroke="#fdfcf9"
+    stroke-width="9"
+    stroke-linecap="round"
+  />
+</svg>

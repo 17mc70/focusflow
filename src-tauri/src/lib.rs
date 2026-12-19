@@ -49,7 +49,6 @@ pub fn run() {
                 .add_migrations("sqlite:app.db", migrations)
                 .build(),
         )
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "显示 FocusFlow", true, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "暂停 / 继续", true, None::<&str>)?;
