@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { emit, listen } from "@tauri-apps/api/event";
 import { Masthead, type ViewId } from "@/components/Masthead";
 import { FooterBar } from "@/components/FooterBar";
+import { CompactBar } from "@/components/CompactBar";
 import { MountainRange } from "@/components/MountainScene";
 import { TimerView } from "@/features/timer/TimerView";
 import { useTimer } from "@/features/timer/useTimer";
@@ -12,6 +14,30 @@ import { useTheme } from "@/lib/useTheme";
 import { useHourBand } from "@/lib/useHourBand";
 import { useToday } from "@/lib/useToday";
 
+const SOUND_KEY = "ff-sound";
+
+/** 只认一个监听器的小工具:预览环境里没有事件通道,静默降级 */
+function useTauriEvent<T>(name: string, onEvent: (payload: T) => void) {
+  const handlerRef = useRef(onEvent);
+  handlerRef.current = onEvent;
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<T>(name, (e) => handlerRef.current(e.payload))
+      .then((off) => {
+        if (disposed) off();
+        else unlisten = off;
+      })
+      .catch(() => {
+        /* 浏览器预览时无事件通道,静默降级 */
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [name]);
+}
+
 export default function App() {
   const [view, setView] = useState<ViewId>("timer");
   const { tasks, refresh, add, toggle, rename, remove } = useTasks();
@@ -21,6 +47,16 @@ export default function App() {
     tomatoes: 0,
     seconds: 0,
   });
+  /** 听雨默认开;不想要的人点一下页脚就关 */
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem(SOUND_KEY) !== "off");
+  /** 是否收成了小窗。真伪在 Rust 侧的窗口上,这里只跟着换版式 */
+  const [compact, setCompact] = useState(false);
+  /** 窗口是否露在桌面上。藏进托盘后画面没人看:动画停摆、雨势不再逐帧更新 */
+  const [shown, setShown] = useState(true);
+
+  useEffect(() => {
+    localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
+  }, [soundOn]);
 
   const refreshToday = useCallback(() => {
     listDailyFocus(1)
@@ -37,15 +73,23 @@ export default function App() {
       refreshToday();
     },
     completedToday: today.tomatoes,
+    soundOn,
   });
 
   useEffect(() => {
     refreshToday();
   }, [refreshToday, timer.state.phase, day]);
 
-  // 空格:起课 / 暂停 / 续课。输入框与可编辑区内不抢键
+  // 起课 / 暂停 / 续课:闲置就起课,否则切换暂停。空格、全局快捷键共用
   const timerRef = useRef(timer);
   timerRef.current = timer;
+  const toggleFromKey = useCallback(() => {
+    const { state, actions } = timerRef.current;
+    if (state.phase === "idle") actions.start(state.taskId);
+    else actions.togglePause();
+  }, []);
+
+  // 空格:输入框与可编辑区内不抢键
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat) return;
@@ -59,16 +103,26 @@ export default function App() {
         return;
       }
       e.preventDefault();
-      const { state, actions } = timerRef.current;
-      if (state.phase === "idle") actions.start(state.taskId);
-      else actions.togglePause();
+      toggleFromKey();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleFromKey]);
+
+  // 全局快捷键(Ctrl+Alt+Space):在任何窗口里都等同空格
+  useTauriEvent("global-toggle", toggleFromKey);
+  useTauriEvent<boolean>("compact-changed", (isCompact) => setCompact(isCompact === true));
+  useTauriEvent<boolean>("shown-changed", (isShown) => setShown(isShown !== false));
+
+  // 收窗 / 展开经 Rust 改窗口,回来再由 compact-changed 换版式;
+  // 浏览器预览里发不出去这个事件,就地切换以便预览小窗
+  const toggleCompact = useCallback(() => {
+    emit("toggle-compact").catch(() => setCompact((v) => !v));
   }, []);
 
   const todoTasks = tasks.filter((t) => t.status === "todo");
   const hourBand = useHourBand();
+  const subject = todoTasks.find((t) => t.id === timer.state.taskId)?.title ?? "";
 
   return (
     <div
@@ -76,37 +130,53 @@ export default function App() {
       data-phase={timer.state.phase}
       data-paused={timer.state.paused ? "true" : undefined}
       data-hour={hourBand}
+      data-compact={compact ? "true" : undefined}
+      data-hidden={shown ? undefined : "true"}
     >
-      <Masthead view={view} onChange={setView} />
-      {/* clip 而非 hidden:雨层斜着伸出纸面约两百像素,overflow-hidden 的盒子仍可被焦点或脚本滚动,会把倒计时顶出视野。
-          clip 之后它不再是滚动容器,min-height:auto 会按内容算而撑破版面,所以要配 min-h-0 */}
-      <main className="relative min-h-0 flex-1 overflow-clip">
-        {/* 日课簿与检历页底留一重极淡远山,换页不出画 */}
-        {view !== "timer" && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[176px] opacity-50" aria-hidden>
-            <MountainRange phase={timer.state.phase} className="h-full" faint />
-          </div>
-        )}
-        {view === "timer" ? (
-          <TimerView timer={timer} tasks={todoTasks} />
-        ) : view === "tasks" ? (
-          <TasksView
-            tasks={tasks}
-            onAdd={add}
-            onToggle={toggle}
-            onRename={rename}
-            onRemove={remove}
+      {compact ? (
+        <CompactBar
+          timer={timer}
+          subject={subject}
+          todayTomatoes={today.tomatoes}
+          onExpand={toggleCompact}
+        />
+      ) : (
+        <>
+          <Masthead view={view} onChange={setView} />
+          {/* clip 而非 hidden:雨层斜着伸出纸面约两百像素,overflow-hidden 的盒子仍可被焦点或脚本滚动,会把倒计时顶出视野。
+              clip 之后它不再是滚动容器,min-height:auto 会按内容算而撑破版面,所以要配 min-h-0 */}
+          <main className="relative min-h-0 flex-1 overflow-clip">
+            {/* 日课簿与检历页底留一重极淡远山,换页不出画 */}
+            {view !== "timer" && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[176px] opacity-50" aria-hidden>
+                <MountainRange phase={timer.state.phase} className="h-full" faint />
+              </div>
+            )}
+            {view === "timer" ? (
+              <TimerView timer={timer} tasks={todoTasks} still={!shown} />
+            ) : view === "tasks" ? (
+              <TasksView
+                tasks={tasks}
+                onAdd={add}
+                onToggle={toggle}
+                onRename={rename}
+                onRemove={remove}
+              />
+            ) : (
+              <StatsView />
+            )}
+          </main>
+          <FooterBar
+            today={today}
+            celebrateKey={timer.celebrateKey}
+            theme={theme}
+            onThemeChange={setTheme}
+            soundOn={soundOn}
+            onToggleSound={() => setSoundOn((v) => !v)}
+            onCompact={toggleCompact}
           />
-        ) : (
-          <StatsView />
-        )}
-      </main>
-      <FooterBar
-        today={today}
-        celebrateKey={timer.celebrateKey}
-        theme={theme}
-        onThemeChange={setTheme}
-      />
+        </>
+      )}
     </div>
   );
 }

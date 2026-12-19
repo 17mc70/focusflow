@@ -263,9 +263,15 @@
 .app[data-paused="true"] {
     --scene-sat: 0.65;
 }
+/* 两处冻结山景:雨住,以及窗口藏进托盘(没人看,唤回时从停下的地方接着走)。
+   藏起窗口并不会让 WebView2 知道自己看不见了,不停的话雾带会在幕后一直空转。
+   只停山景不停界面反馈:反馈照常在幕后走完,唤回时不会补播 */
 .app[data-paused="true"] .scene-anim,
 .app[data-paused="true"] .scene-anim::before,
-.app[data-paused="true"] .scene-anim::after {
+.app[data-paused="true"] .scene-anim::after,
+.app[data-hidden="true"] .scene-anim,
+.app[data-hidden="true"] .scene-anim::before,
+.app[data-hidden="true"] .scene-anim::after {
     animation-play-state: paused;
 }
 
@@ -782,12 +788,12 @@
 }
 .themes {
     display: flex;
-    gap: 18px;
+    gap: 14px;
     margin-left: auto;
 }
 .theme {
     position: relative;
-    padding: 5px 8px;
+    padding: 5px 6px;
     font-size: 12px;
     letter-spacing: 0.2em;
     color: var(--muted-foreground);
@@ -798,6 +804,59 @@
 .theme:hover,
 .theme.is-active {
     opacity: 1;
+    color: var(--ink);
+}
+
+/* 小窗:同一个窗口收成的一条,置顶无框,只剩时间与相位;整条可拖,「展」字展开 */
+.compact {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 16px;
+    height: 100%;
+    padding: 0 10px 0 18px;
+    border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+    user-select: none;
+}
+.compact-clock {
+    flex: none;
+    font-size: 44px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--ink);
+    opacity: 0.9;
+}
+.compact-status {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.compact-phase {
+    overflow: hidden;
+    font-size: 13px;
+    letter-spacing: 0.15em;
+    color: var(--ink);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.compact-sub {
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+}
+.compact-expand {
+    flex: none;
+    padding: 6px;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.compact-expand:hover {
     color: var(--ink);
 }
 

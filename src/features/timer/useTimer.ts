@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { insertFocusSession } from "@/lib/db";
 import type { FocusSession } from "@/lib/types";
+import { rainIntensity, rainSound } from "./rainSound";
 import {
   BASE_STATE,
   BREAK_MINUTES,
@@ -66,9 +67,15 @@ interface UseTimerOptions {
   onFocusComplete?: () => void;
   /** 今日已功成炷数(不含正在进行的一段),决定功成后是短歇还是长歇 */
   completedToday?: number;
+  /** 听雨开关;关着时雨声与磬皆静 */
+  soundOn?: boolean;
 }
 
-export function useTimer({ onFocusComplete, completedToday = 0 }: UseTimerOptions = {}) {
+export function useTimer({
+  onFocusComplete,
+  completedToday = 0,
+  soundOn = true,
+}: UseTimerOptions = {}) {
   const [restored] = useState(loadState);
   const [state, setState] = useState<TimerState>(restored.state);
   const [now, setNow] = useState(() => Date.now());
@@ -123,6 +130,7 @@ export function useTimer({ onFocusComplete, completedToday = 0 }: UseTimerOption
       // 先推进状态,再异步入库:写库失败不影响换相,否则会卡在 00:00 反复重试
       if (s.phase === "focus") {
         const long = isLongBreak(completedTodayRef.current);
+        rainSound.chime("gong");
         notify("一炷功成", long ? "宜起身长歇" : "宜小憩片刻");
         setCelebrateKey((k) => k + 1);
         setState({
@@ -136,6 +144,7 @@ export function useTimer({ onFocusComplete, completedToday = 0 }: UseTimerOption
           sessionStartAt: null,
         });
       } else if (s.phase === "break") {
+        rainSound.chime("rest");
         notify(isLongBreakSegment(s) ? "长歇毕" : "小憩毕", "宜再课一炷");
         setState({
           ...s,
@@ -254,6 +263,14 @@ export function useTimer({ onFocusComplete, completedToday = 0 }: UseTimerOption
     state.phase === "idle"
       ? 0
       : Math.min(1, elapsedMs / (state.plannedSeconds * 1000));
+
+  // 听雨:雨声的疏密与画面上的雨同源,开关关着时皆静
+  useEffect(() => {
+    rainSound.setEnabled(soundOn);
+  }, [soundOn]);
+  useEffect(() => {
+    rainSound.setRain(rainIntensity(state.phase, state.paused, progress));
+  }, [state.phase, state.paused, progress]);
 
   const actions = {
     start(taskId: number | null) {

@@ -2,16 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { cnNum } from "@/lib/format";
 import { InkRing } from "@/components/InkRing";
+import { Clock } from "@/components/Clock";
 import {
   FOCUS_CHOICES,
   formatClock,
   type useTimer,
 } from "./useTimer";
+import { rainIntensity } from "./rainSound";
 import { MountainRange, Rain } from "@/components/MountainScene";
 
 interface TimerViewProps {
   timer: ReturnType<typeof useTimer>;
   tasks: { id: number; title: string }[];
+  /** 窗口藏进托盘了:画面没人看,雨势取常量,免得每次刷新都重绘整片雨层 */
+  still?: boolean;
 }
 
 /** 一至十 */
@@ -25,27 +29,8 @@ const YIJI = {
   break: { yi: "起身", ji: "恋战" },
 } as const;
 
-/** 逐字定宽的倒计时(宋体数字不等宽,以格锁定) */
-function Clock({ text }: { text: string }) {
-  return (
-    <div className="flex items-baseline">
-      {text.split("").map((c, i) => (
-        <span
-          key={i}
-          className={cn(
-            "inline-block text-center",
-            c === ":" ? "w-[0.34em]" : "w-[0.6em]",
-          )}
-        >
-          {c}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 /** 今日:时间悬在天光里,脚下是随相位流转的空山 */
-export function TimerView({ timer, tasks }: TimerViewProps) {
+export function TimerView({ timer, tasks, still = false }: TimerViewProps) {
   const { state, remainingSeconds, progress, longBreak, actions } = timer;
   const idle = state.phase === "idle";
   const break_ = state.phase === "break";
@@ -89,7 +74,16 @@ export function TimerView({ timer, tasks }: TimerViewProps) {
 
   return (
     <div className="animate-in-up relative flex h-full flex-col">
-      <Rain intensity={0.28 + 0.72 * (1 - progress)} />
+      {/* 藏着时雨势固定不动:数字不再逐帧变化,图层就不再重绘;唤回后自己过渡回真实雨势 */}
+      <Rain
+        intensity={
+          still
+            ? state.phase === "focus" && !paused
+              ? 1
+              : 0
+            : rainIntensity(state.phase, paused, progress)
+        }
+      />
 
       <div
         className={cn("flex flex-1 flex-col items-center pt-[clamp(24px,8vh,48px)]", picking && "is-picking")}

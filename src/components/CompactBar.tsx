@@ -1,0 +1,52 @@
+import { cnNum } from "@/lib/format";
+import { Clock } from "@/components/Clock";
+import { formatClock, type useTimer } from "@/features/timer/useTimer";
+
+interface CompactBarProps {
+  timer: ReturnType<typeof useTimer>;
+  /** 所课之名;没绑日课时为空串 */
+  subject: string;
+  todayTomatoes: number;
+  onExpand: () => void;
+}
+
+/** 小窗:同一个窗口收成的一条,置顶无框,只剩时间与相位。整条可拖(含数字),「展」字展开 */
+export function CompactBar({ timer, subject, todayTomatoes, onExpand }: CompactBarProps) {
+  const { state, remainingSeconds, progress, longBreak } = timer;
+  const idle = state.phase === "idle";
+  const break_ = state.phase === "break";
+  const paused = state.paused;
+  const phaseWord = idle
+    ? "起课"
+    : break_
+      ? longBreak
+        ? "长歇"
+        : "小憩"
+      : paused
+        ? "小歇"
+        : "专注";
+  const burnt = Math.min(10, Math.max(1, Math.ceil(progress * 10)));
+  const line2 = idle
+    ? `今日已课 ${cnNum(todayTomatoes)}炷`
+    : `已${break_ ? "过" : "燃"}${cnNum(burnt)}成`;
+
+  return (
+    // deep:整条子树都算拖拽区。不带值的属性只认直接点在元素本身上,按住数字就拖不动了;
+    // 「展」是按钮,拖拽脚本自会放过它
+    <div className="compact" data-tauri-drag-region="deep">
+      <div className="compact-clock">
+        <Clock text={formatClock(remainingSeconds)} />
+      </div>
+      <div className="compact-status">
+        <span className="compact-phase">
+          {phaseWord}
+          {subject && ` · ${subject}`}
+        </span>
+        <span className="compact-sub">{line2}</span>
+      </div>
+      <button className="compact-expand" onClick={onExpand} title="展开窗口">
+        展
+      </button>
+    </div>
+  );
+}

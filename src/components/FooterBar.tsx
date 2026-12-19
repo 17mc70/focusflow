@@ -9,6 +9,11 @@ interface FooterBarProps {
   celebrateKey: number;
   theme: ThemeId;
   onThemeChange: (theme: ThemeId) => void;
+  /** 听雨开关;开着时字上带朱圈 */
+  soundOn: boolean;
+  onToggleSound: () => void;
+  /** 收成置顶小窗 */
+  onCompact: () => void;
 }
 
 /** 「正」的五笔笔顺坐标(34×34 视窗,外留 3 格给朱框) */
@@ -20,8 +25,16 @@ const ZHENG_STROKES = [
   "M5 27 H29", // 一 底横
 ];
 
-/** 页脚:同一张纸的地头。记功一句,正字记数,写满一个便朱框圈住 */
-export function FooterBar({ today, celebrateKey, theme, onThemeChange }: FooterBarProps) {
+/** 页脚:同一张纸的地头。记功一句,正字记数,写满一个便朱框圈住;右侧是听雨、收窗与三种设色 */
+export function FooterBar({
+  today,
+  celebrateKey,
+  theme,
+  onThemeChange,
+  soundOn,
+  onToggleSound,
+  onCompact,
+}: FooterBarProps) {
   const n = today.tomatoes;
   const fulls = Math.floor(n / 5);
   const rem = n % 5;
@@ -77,6 +90,18 @@ export function FooterBar({ today, celebrateKey, theme, onThemeChange }: FooterB
       </div>
 
       <div className="themes">
+        <button
+          onClick={onToggleSound}
+          title={soundOn ? "听雨：正在落雨，点一下静音" : "听雨：起课落雨，段毕一声磬"}
+          aria-pressed={soundOn}
+          className={cn("theme", soundOn && "is-active")}
+        >
+          听雨
+          {soundOn && <InkRing />}
+        </button>
+        <button onClick={onCompact} title="收成置顶小窗" className="theme">
+          收窗
+        </button>
         {THEMES.map((t) => (
           <button
             key={t.id}

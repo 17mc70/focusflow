@@ -6,12 +6,23 @@
 - **日课**：任务增删改、朱勾勾销、双击改名，每条累计专注时长；已竟的折成一行「已竟 N 课」，点开才展开；页底留一重远山
 - **检历**：近十四日连成一排山峦，峰高即当日专注时长，逐日可比；山下「诸课」按时长列出这两周的时间各去了哪
 - 画面跟时辰走：纸色晨冷暮暖、夜里左峰挂月；花青 / 水墨 / 浅绛三种设色可切
+- **听雨**：起课落雨，越近尾声越稀，暂停雨住；功成一声磬，小憩毕再一声。雨声与磬全由 WebAudio 合成，不带音频资产，页脚可关
 
-空格键起课 / 暂停 / 续课。弃课与删日课都走行内二次确认。关闭窗口即隐入托盘，托盘菜单可直接暂停、继续或截课；单实例运行，重复启动只会唤回已有窗口。计时跨零点自动刷新，应用关闭期间走完的一段会在下次启动时按真实结束时间补记。
+空格键起课 / 暂停 / 续课，在任何窗口里按 `Ctrl+Alt+Space` 也是同一个动作。弃课与删日课都走行内二次确认。关闭窗口即隐入托盘——藏在托盘里时山景停笔、计时照走；托盘菜单可直接暂停、继续或截课，也能把窗口收成一条置顶的小窗（只剩时间与相位，整条可拖）；页脚的「收窗」是同一个入口。开机自启默认开，托盘菜单里可以取消。单实例运行，重复启动只会唤回已有窗口。计时跨零点自动刷新，应用关闭期间走完的一段会在下次启动时按真实结束时间补记。
 
 口径只有一条：「炷」只数功成，「时长」算真实坐过的（功成 + 截课），弃课不留痕。今日每功成四炷，接下来那次小憩升为十五分钟的长歇；歇完只提醒，不自动接课。
 
-技术栈：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4。数据存本地 SQLite（`tauri-plugin-sql`），无账号、无网络请求、无遥测。山、雾、雨、月全部代码绘制，不带任何图片资产。
+技术栈：Tauri 2 + React 19 + TypeScript + Vite + Tailwind 4。数据存本地 SQLite（`tauri-plugin-sql`），无账号、无网络请求、无遥测。山、雾、雨、月全部代码绘制，雨声与磬全部合成，不带任何图片或音频资产。
+
+## 安装
+
+自己打一个安装包（Windows，NSIS）：
+
+```bash
+npm run tauri build -- --bundles nsis   # 产物在 src-tauri/target/release/bundle/nsis/
+```
+
+双击 `FocusFlow_<版本>_x64-setup.exe`：向导默认简体中文（也带英文），装给当前用户，不需要管理员权限。四步点完——欢迎、安装位置、安装、完成；最后一屏默认勾着「运行 FocusFlow」与「创建桌面快捷方式」，点「完成」应用就已坐在桌面上。之后从开始菜单或桌面启动，开机自启默认开。卸载走系统的「应用和功能」，会一并清掉开机自启项；专注记录留在数据目录，不随卸载删除。
 
 ## 运行
 
@@ -41,11 +52,11 @@ cd src-tauri && cargo check
 
 ## 数据
 
-SQLite 文件 `app.db` 由 Tauri 数据目录承载，表 `tasks` 与 `focus_sessions`，建表迁移写在 `src-tauri/src/lib.rs`。计时状态另存于 `localStorage`（键 `ff-timer-state`），重启可恢复进行中的一段。
+SQLite 文件 `app.db` 由 Tauri 数据目录承载，表 `tasks` 与 `focus_sessions`，建表迁移写在 `src-tauri/src/lib.rs`。界面偏好（设色、听雨）与进行中的计时存于 `localStorage`（`ff-theme`、`ff-sound`、`ff-timer-state`），重启可恢复进行中的一段；开机自启存在应用配置目录的 `settings.json`（`com.focusflow.desktop`）。开发版与已安装的正式版共用这一份数据。
 
-前端调用原生能力受 `src-tauri/capabilities/default.json` 约束：数据库写操作需要 `sql:allow-execute`，窗口标题需要 `core:window:allow-set-title`，两者都不在各自插件的默认权限集内。
+前端调用原生能力受 `src-tauri/capabilities/default.json` 约束：数据库写操作需要 `sql:allow-execute`，窗口标题需要 `core:window:allow-set-title`，小窗拖动需要 `core:window:allow-start-dragging`，三者都不在各自插件的默认权限集内。
 
-打包产物名为 `FocusFlow`（`src-tauri/tauri.conf.json` 的 `productName`），窗口标题与界面品牌为「坐香」「坐香历」。
+打包产物名为 `FocusFlow`（`src-tauri/tauri.conf.json` 的 `productName`），窗口标题与界面品牌为「坐香」「坐香历」。应用图标取自 `public/seal.svg` 的朱印，全套尺寸由 `npx tauri icon public/seal.svg` 生成到 `src-tauri/icons/`。
 
 ## 许可
 
