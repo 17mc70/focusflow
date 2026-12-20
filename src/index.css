@@ -487,6 +487,10 @@
 .choice.is-selected {
     color: var(--ink);
 }
+/* 一行里要放下四个择词时收窄一点(凡例) */
+.choice.is-tight {
+    padding: 6px 9px;
+}
 
 /* 主钮一排:弃课 — 坐 — 截课。两侧等宽,主钮恒在中轴 */
 .controls {
@@ -563,6 +567,26 @@
 .ink-input.is-inline {
     width: auto;
     padding-bottom: 2px;
+}
+/* 只填一个数的格子(凡例上的三档时长) */
+.ink-input.is-num {
+    width: 3ch;
+}
+/* 落不定的输入:底线整条转朱,片刻后自己退回 */
+.ink-input.is-invalid {
+    background-size: 100% 1px, 100% 1px;
+}
+
+/* 首启题记:从没起过课时,天光里写两行小字;起过第一炷就不再出现 */
+.intro {
+    position: relative;
+    z-index: 10;
+    margin-top: 14px;
+    font-size: 12px;
+    line-height: 2;
+    letter-spacing: 0.18em;
+    text-align: center;
+    color: var(--muted-foreground);
 }
 
 /* 日课勾选:淡墨圈里一道朱勾,勾销即功成 */

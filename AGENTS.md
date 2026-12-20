@@ -10,7 +10,7 @@
 npm run tauri dev          # 真实桌面窗口（需 Rust + MSVC Build Tools + Windows SDK）
 npm run dev                # 仅前端预览 http://localhost:1420，数据库/窗口/通知/托盘全部静默降级
 npm run build              # tsc + vite，前端验证
-npm test                   # vitest，只测计时纯逻辑
+npm test                   # vitest，只测纯逻辑：计时、凡例规矩、快捷键、雨势
 npm run tauri build -- --bundles nsis  # 打安装包，产物在 src-tauri/target/release/bundle/nsis/
 cd src-tauri && cargo check  # Rust 侧验证
 ```
@@ -21,7 +21,7 @@ cd src-tauri && cargo check  # Rust 侧验证
 
 安装包命令行：`FocusFlow_<版本>_x64-setup.exe /S` 静默安装（当前用户、不提权，会建开始菜单与桌面快捷方式，不自动启动）；`/NS` 是**不建快捷方式**而不是不启动，`/R` 才是装完启动。
 
-已安装的正式版是单实例：跑开发版之前先从托盘退出它，否则开发版一启动就只是把正式版的窗口唤到前面。开发版与正式版共用同一个标识（`com.focusflow.desktop`），所以**数据也共用**——`app.db`、`settings.json`、WebView2 里的 `localStorage` 都是同一份，开发版里改了什么正式版都看得见。开机自启默认开，开发版一跑就会把 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\FocusFlow` 指向调试版；验完在托盘里取消勾选（或删掉该值），否则登录时会拉起一个没有前端的调试版。从会话的 shell 里直接启动的正式版，可能随会话重启被连带收掉——要留给日常使用，从开始菜单启动，或用 WMI / 任务计划这类脱离会话的方式拉起。
+已安装的正式版是单实例：跑开发版之前先从托盘退出它，否则开发版一启动就只是把正式版的窗口唤到前面。开发版与正式版共用同一个标识（`com.focusflow.desktop`），所以**数据库与 `settings.json` 是同一份**——开发版里改了设置、写了记录，正式版都看得见。**`localStorage` 不共用**：它按来源分开存（开发版 `http://localhost:1420`，正式版 `http://tauri.localhost`），设色、听雨、凡例上的规矩、进行中的计时、首启题记这些各是各的；开发版带着一段旧计时起来是常有的事，先弃掉再测。开机自启默认开，开发版一跑就会把 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\FocusFlow` 指向调试版；验完删掉该值（或经托盘取消勾选），否则登录时会拉起一个没有前端的调试版。从会话的 shell 里直接启动的正式版，可能随会话重启被连带收掉——要留给日常使用，从开始菜单启动，或用 WMI / 任务计划这类脱离会话的方式拉起。
 
 ## 技术栈
 
@@ -29,8 +29,12 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 
 ## 目录与约定
 
-- `src/features/{timer,tasks,stats}/` —— 一功能一目录，状态由 hook 承载（`useTimer`、`useTasks`）
-- `src/features/timer/timerLogic.ts` —— 计时纯逻辑（状态形状、过期结算、长歇判定），不碰 React 与 Tauri，`npm test` 测的就是它
+- `src/features/{timer,tasks,stats,settings}/` —— 一功能一目录，状态由 hook 承载（`useTimer`、`useTasks`）
+- `src/features/settings/SettingsView.tsx` —— 凡例页：历书里说明体例的那一页，放三档时长、小憩、每逢几炷长歇、长歇、快捷键、听雨、开机自启。一行一条规矩，择词加朱圈（与今日页选时长同一个手法），不设下拉、滑杆、开关
+- `src/lib/settings.ts` —— 凡例上规矩的默认值、校验与读取（`ff-settings`）。长歇的各档不与小憩重样：一段歇靠长短认名
+- `src/lib/hotkey.ts` —— 按键 → 组合键串（global-hotkey 的写法）与写给人看的名字；`DEFAULT_SHORTCUT` 与 `lib.rs` 的 `TOGGLE_SHORTCUT` 必须一致
+- `src/lib/useNativeSettings.ts` —— Rust 侧偏好（`settings.json`：开机自启、快捷键）的读取与修改，经命令 `get_settings` / `set_autostart` / `set_shortcut`
+- `src/features/timer/timerLogic.ts` —— 计时纯逻辑（状态形状、过期结算、长歇判定），不碰 React 与 Tauri，`npm test` 测的就是这类纯逻辑
 - `src/features/timer/rainSound.ts` —— 听雨：WebAudio 合成的雨声与磬，零音频资产；雨势函数 `rainIntensity()` 让画面上的雨与听见的雨共用同一个数
 - `src/components/{Clock,CompactBar}.tsx` —— 逐字定宽的倒计时（整幅与小窗共用）、收成一条的小窗
 - `src/lib/db.ts` —— 唯一数据访问层，不依赖 UI；`types.ts` 是数据契约
@@ -39,17 +43,22 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 - `App.tsx` 的 `main` 是 `overflow-clip` + `min-h-0`，别改回 `overflow-hidden`：雨层斜着伸出纸面，`overflow-hidden` 的盒子仍可被焦点或脚本滚动，会把倒计时顶出视野；而 `clip` 之后必须配 `min-h-0`，否则内容一长 `main` 被撑高、盖住页脚
 - `src/components/{Masthead,FooterBar}.tsx` —— 全局常驻刊头/页脚，任何新页活在两界之间
 - `src/components/MountainScene.tsx` —— 空山画幅与雨层，纯代码绘制、零图片资产；导出 `MountainRange`（弹性带里的山）、`Rain`、`ridgePath`、`InkWashFilter`（检历山峦图复用）
-- `src/components/InkRing.tsx` —— 朱笔圈点，套在选中的字上（时长、设色）
+- `src/components/InkRing.tsx` —— 朱笔圈点，套在选中的字上（时长、设色、凡例的择词）
 - `src/lib/useTheme.ts` —— 三种设色（花青默认/水墨/浅绛），即 `html[data-theme]`，存 `localStorage`（`ff-theme`）
 - `src/lib/useToday.ts` —— 今日日期，跨零点自动更新；刊头、页脚、检历共用
 - `src/lib/useHourBand.ts` —— 晨/昼/暮/夜，只用来偏纸色、决定出不出月
 - **相位与时辰只改变量**：根节点挂 `data-phase` / `data-paused` / `data-hour`，场景各图层读 `--op-*` 自己过渡；计时状态机不认识画面
-- **原生能力走事件**：前端 `emit("toggle-compact")` → Rust 改窗口 → `compact-changed` 回来换版式；托盘菜单和页脚的「收窗」进同一个函数。窗口两种形态的尺寸常量在 `lib.rs`
-- **窗口藏起来 ≠ WebView 知道**：Tauri 的 `hide()` 只藏窗口，WebView2 仍按「可见」运行，雾带与雨层会在幕后逐帧重绘——实测藏进托盘后闲置也占约两成个核。所以隐/显一律走 `set_shown()`：它发 `shown-changed`，前端挂 `data-hidden` 让 CSS 暂停全部动画，`TimerView` 在藏着时让雨势取常量（否则每 250ms 改一次变量，整片雨层照样重绘）。别在别处直接调 `show()` / `hide()`
+- **原生能力走事件**：不要回值的走事件——前端 `emit("toggle-compact")` → Rust 改窗口 → `compact-changed` 回来换版式；托盘菜单和页脚的「收窗」进同一个函数。窗口两种形态的尺寸常量在 `lib.rs`
+- **要回值的原生调用走命令**：`invoke("set_shortcut", …)` 这类要拿成功与否的，用 `#[tauri::command]` + `generate_handler!`。应用自己的命令**不受能力表约束**（只有插件命令要），已在真实窗口里验过
+- **开机自启只有一处落实**：托盘勾选与凡例页都走 `apply_autostart()`，它会同步托盘的勾选并发 `settings-changed`。托盘的勾选项读到的是**新**状态——菜单库（muda）派发点击之前已经自己把勾翻过了，别再取反（0.2.0 里就反过，点了没反应）
+- **窗口藏起来 ≠ WebView 知道**：Tauri 的 `hide()` 只藏窗口，WebView2 仍按「可见」运行，雾带与雨层会在幕后逐帧重绘——实测藏进托盘后闲置也占约两成个核。所以隐/显一律走 `set_shown()`：它发 `shown-changed`，前端挂 `data-hidden` 让 CSS 暂停山景动画，`TimerView` 在藏着时让雨势取常量（否则每 250ms 改一次变量，整片雨层照样重绘）。别在别处直接调 `show()` / `hide()`
 - 反过来，也正因为 WebView2 没被告知隐藏，Chromium 的后台定时器节流不生效：实测藏着超过 5 分钟，计时照常走、到点 1 秒内换相。若将来改成连 WebView 一起藏，就得把「到点」交给 Rust 侧盯着
 - **原生能力失败不挡启动**：快捷键被别的应用占着、自启写不进，只 `eprintln!`，少一个入口而已，不该起不来
 - **听得见的雨与看得见的雨是同一场**：两处都只读 `rainIntensity()`，改雨势只改这一个数
-- **偏好分两处**：开机自启在 Rust 侧的 `settings.json`（`app_config_dir`，托盘菜单要读写它）；界面偏好在 `localStorage`（`ff-theme`、`ff-sound`、`ff-timer-state`）
+- **偏好分两处**：开机自启与全局快捷键在 Rust 侧的 `settings.json`（`app_config_dir`，一启动就要用、托盘菜单要读写）；其余界面偏好在 `localStorage`（`ff-theme`、`ff-sound`、`ff-settings`、`ff-timer-state`、`ff-onboarded`）
+- **手写的样式类会压过 Tailwind 工具类**：`.ink-input`、`.choice` 这些不在 `@layer` 里，优先级高于任何工具类，`w-[3ch]`、`px-2` 盖不动它们。要改就加一个修饰类（如 `.ink-input.is-num`、`.choice.is-tight`）
+- **别在 setState 的更新函数里读事件对象**：`setState(list => …e.currentTarget.value…)` 的更新函数是稍后才执行的，那时 React 已把事件清空，读到的是 null，整页会崩。先 `const text = e.currentTarget.value` 再更新
+- **新界面务必在真实窗口里真操作一遍**：编译与类型检查查不出上面这类运行时错，光看截图也发现不了「一打字就崩」
 - **自启项的值名必须与 `productName` 同为 `FocusFlow`**（`lib.rs` 里 `app_name` 传的就是它）：NSIS 卸载器按产品名清这条 `HKCU\...\Run` 值，改名就会卸载后留残留
 - 文案一律历书口径：中文数字 `cnNum`、「N 炷」、「已燃 X 成」、四相宜忌词表（题款用）
 - **`DESIGN.md` 是视觉唯一权威**：改界面前先读。不给控件铺实色底、不引入环形进度条/百分比/时间条、深色底、弥散阴影、非整数 px 字号、图片资产
@@ -64,6 +73,14 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 
 补充能力前先确认该权限是否已在插件默认集内：默认集定义在各 `tauri-plugin-*` crate 的 `permissions/default.toml`，本地构建后也会聚合进 `src-tauri/gen/schemas/acl-manifests.json`（该目录由构建生成，不入库）。
 
+## 在真实窗口里核对的手法
+
+- 起开发版时给 WebView2 开本机调试口：`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9223"`，然后经 CDP（`http://127.0.0.1:9223/json`）求值、截图、仿视口。正式包里没有 Vite 的模块地址，只能走 DOM 与 `window.__TAURI_INTERNALS__.invoke`
+- 全局快捷键注册与否，从外部探最可靠：另起一个进程对同一组合 `RegisterHotKey`，回「已被注册」就是应用占着。要验「被别的应用占着」，让那个进程先占住一阵
+- 托盘菜单只能真点，CDP 进不去：向应用的 `tray_icon_app` 窗口投递 `6002` + `WM_RBUTTONUP`，菜单会在**当前光标处**弹出；菜单不向界面自动化暴露条目，要向它的 `#32768` 窗口投递方向键与回车。这会挪动用户的光标、在屏幕上弹菜单——**先确认用户已离开键鼠**（`GetLastInputInfo`），边做边看空闲时间，一回来就停，做完把光标放回原处
+- 合成的鼠标点击会和用户抢光标，能不用就不用
+- 核对用的脚本、日志、截图放在仓库外（`%TEMP%`），一次性、不入库。但**删任何文件之前先向用户报具体路径、范围、方式并取得批准——包括自己刚建的临时脚本**（用户家目录下的约定，临时文件也在其内）
+
 ## 当前状态与下一步
 
 - 已完成：15/25/45 分三档计时（idle → focus ⇄ paused → break 循环）、暂停/弃课/截课、绑定日课、任务增删改、近十四日检历、托盘常驻、窗口标题实时倒计时
@@ -71,8 +88,11 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 - 已完成：历骨山境改版——空山画幅随相位流转（雨、雾、月、归鸟）、三种设色、时辰纸色、笔迹主钮、朱笔圈点/朱勾/朱线、择课浮层、正满朱框、十四日山峦图
 - 已完成：口径拆分（炷数只算功成、时长含截课）、长歇（今日每功成四炷，下一次小憩升为十五分钟；歇完不自动接课）、检历「诸课」（近十四日各日课的炷数与时长）、已竟日课折叠、vitest 纯逻辑测试
 - 已完成（0.2.0）：听雨（合成雨声与一声磬，页脚开关，默认开）、全局快捷键 Ctrl+Alt+Space、收成置顶小窗、托盘勾选开机自启、朱印应用图标、NSIS 安装包
-- 下一步按 PRODUCT.md 的五步路线：第 1 步已完，第 2 步是设置页与首次启动引导
-- 未做：设置页（时长 / 休息 / 长歇 / 快捷键 / 声音 / 自启——长歇的「四炷 / 一刻钟」与快捷键目前是代码常量）、手账页（刊头不放占位，做成再放回）
+- 已完成（0.3.0）：凡例页——三档时长（五至九十分，三格底线输入）、小憩、每逢几炷长歇、长歇、快捷键（在页上按下新组合即改，被占会提示并可还原）、听雨、开机自启；首启题记——第一次起课前今日页天光里的两行小字，起过一炷即逝；修掉托盘「开机自启」点了没反应
+- 托盘七项已在真实窗口里真点过：开机自启（两个方向）、收成小窗 / 展开、窗口藏着时的暂停 / 继续 / 截课 / 显示；只有「退出」没代点
+- 还没验过的：开机自启在**真实登录**时能否拉起（装好后还没发生过登录——会话重建过，但查不到相应的登录事件，应用是 12-19 23:10 自己正常退出的，不是崩溃）
+- 下一步按 PRODUCT.md 的五步路线：第 1、2 步已完，第 3 步是月历、连续天数、手账。三个工作日的试用约定照旧：每天至少四炷，之后一起看库里的数据，再定第 3 步的细节
+- 未做：手账页（刊头不放占位，做成再放回）；页面右侧的滚动条还是系统原样（日课簿、检历、凡例都一样）
 - 路线之外暂缓：日课手动排序与预估炷数；导出/备份不靠卡点，记满一个月时必须做
 - 计时基于 `startAt` 时间戳推算，切后台或重启不走时；进行中会话存 `localStorage`（`ff-timer-state`）
 - 关闭窗口 = 隐藏到托盘、计时继续；退出走托盘菜单。改窗口行为前先确认这是有意设计

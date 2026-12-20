@@ -5,19 +5,16 @@ import { listen } from "@tauri-apps/api/event";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { insertFocusSession } from "@/lib/db";
 import type { FocusSession } from "@/lib/types";
+import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings";
 import { rainIntensity, rainSound } from "./rainSound";
 import {
   BASE_STATE,
-  BREAK_MINUTES,
-  LONG_BREAK_MINUTES,
   elapsedOf,
   isLongBreak,
   isLongBreakSegment,
   settleOverdue,
   type TimerState,
 } from "./timerLogic";
-
-export const FOCUS_CHOICES = [15, 25, 45] as const;
 
 const STORAGE_KEY = "ff-timer-state";
 
@@ -69,12 +66,15 @@ interface UseTimerOptions {
   completedToday?: number;
   /** 听雨开关;关着时雨声与磬皆静 */
   soundOn?: boolean;
+  /** 凡例上的规矩:三档时长、小憩、长歇 */
+  settings?: Settings;
 }
 
 export function useTimer({
   onFocusComplete,
   completedToday = 0,
   soundOn = true,
+  settings = DEFAULT_SETTINGS,
 }: UseTimerOptions = {}) {
   const [restored] = useState(loadState);
   const [state, setState] = useState<TimerState>(restored.state);
@@ -84,6 +84,8 @@ export function useTimer({
   const completedRef = useRef<string | null>(null);
   const completedTodayRef = useRef(completedToday);
   completedTodayRef.current = completedToday;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   // 关闭期间走完的那一段在这里补记一次;回调要等挂载后才能拿到最新的刷新函数
   const overdueRef = useRef(restored.overdue);
@@ -99,6 +101,17 @@ export function useTimer({
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
+
+  // 凡例改了三档,起课的那一档可能已不在其中:闲置时就落到居中一档
+  useEffect(() => {
+    if (state.phase !== "idle" || settings.focus.includes(state.focusMinutes)) return;
+    const middle = settings.focus[1];
+    setState((s) =>
+      s.phase === "idle" && !settings.focus.includes(s.focusMinutes)
+        ? { ...s, focusMinutes: middle, plannedSeconds: middle * 60 }
+        : s,
+    );
+  }, [settings.focus, state.phase, state.focusMinutes]);
 
   const completeSegment = useCallback(
     (s: TimerState) => {
@@ -129,7 +142,8 @@ export function useTimer({
 
       // 先推进状态,再异步入库:写库失败不影响换相,否则会卡在 00:00 反复重试
       if (s.phase === "focus") {
-        const long = isLongBreak(completedTodayRef.current);
+        const { breakMinutes, longBreakEvery, longBreakMinutes } = settingsRef.current;
+        const long = isLongBreak(completedTodayRef.current, longBreakEvery);
         rainSound.chime("gong");
         notify("一炷功成", long ? "宜起身长歇" : "宜小憩片刻");
         setCelebrateKey((k) => k + 1);
@@ -137,7 +151,7 @@ export function useTimer({
           ...s,
           phase: "break",
           paused: false,
-          plannedSeconds: (long ? LONG_BREAK_MINUTES : BREAK_MINUTES) * 60,
+          plannedSeconds: (long ? longBreakMinutes : breakMinutes) * 60,
           startAt: nowMs,
           pausedAccum: 0,
           pausedAt: null,
@@ -145,7 +159,10 @@ export function useTimer({
         });
       } else if (s.phase === "break") {
         rainSound.chime("rest");
-        notify(isLongBreakSegment(s) ? "长歇毕" : "小憩毕", "宜再课一炷");
+        notify(
+          isLongBreakSegment(s, settingsRef.current.longBreakMinutes) ? "长歇毕" : "小憩毕",
+          "宜再课一炷",
+        );
         setState({
           ...s,
           phase: "idle",
@@ -187,7 +204,11 @@ export function useTimer({
         (state.plannedSeconds * 1000 - elapsedOf(state, now)) / 1000,
       );
       const label =
-        state.phase === "focus" ? "专注" : isLongBreakSegment(state) ? "长歇" : "小憩";
+        state.phase === "focus"
+          ? "专注"
+          : isLongBreakSegment(state, settings.longBreakMinutes)
+            ? "长歇"
+            : "小憩";
       title = `${formatClock(remaining)} · ${label} · 坐香`;
     }
     if (title === lastTitleRef.current) return;
@@ -357,7 +378,7 @@ export function useTimer({
           ...s,
           phase: "break",
           paused: false,
-          plannedSeconds: BREAK_MINUTES * 60,
+          plannedSeconds: settingsRef.current.breakMinutes * 60,
           startAt: n,
           pausedAccum: 0,
           pausedAt: null,
@@ -397,7 +418,9 @@ export function useTimer({
     /** 已进行比例 0~1 */
     progress,
     /** 当前这段休息是不是长歇 */
-    longBreak: isLongBreakSegment(state),
+    longBreak: isLongBreakSegment(state, settings.longBreakMinutes),
+    /** 今日页上的三档时长(分钟) */
+    focusChoices: settings.focus,
     celebrateKey,
     actions,
   };

@@ -8,7 +8,7 @@ import type { FocusSession } from "@/lib/types";
 export type Phase = "idle" | "focus" | "break";
 
 export const BREAK_MINUTES = 5;
-/** 长歇:今日功成数每逢 LONG_BREAK_EVERY 的倍数,接下来那次小憩升为长歇 */
+/** 长歇(默认值;凡例上可改):今日功成数每逢 LONG_BREAK_EVERY 的倍数,接下来那次小憩升为长歇 */
 export const LONG_BREAK_MINUTES = 15;
 export const LONG_BREAK_EVERY = 4;
 
@@ -97,12 +97,15 @@ export function elapsedOf(s: TimerState, now: number): number {
   return Math.max(0, end - s.startAt - s.pausedAccum);
 }
 
-/** 这一炷功成之后,接下来那次小憩是不是长歇。completedToday 不含这一炷 */
-export function isLongBreak(completedToday: number): boolean {
-  return (completedToday + 1) % LONG_BREAK_EVERY === 0;
+/** 这一炷功成之后,接下来那次小憩是不是长歇。completedToday 不含这一炷;every 是凡例上定的「每逢几炷」 */
+export function isLongBreak(completedToday: number, every = LONG_BREAK_EVERY): boolean {
+  return (completedToday + 1) % every === 0;
 }
 
-/** 当前段是不是长歇 */
-export function isLongBreakSegment(s: TimerState): boolean {
-  return s.phase === "break" && s.plannedSeconds === LONG_BREAK_MINUTES * 60;
+/** 当前段是不是长歇。一段歇认名字只看长短,所以长歇的各档不能与小憩重样 */
+export function isLongBreakSegment(
+  s: TimerState,
+  longBreakMinutes = LONG_BREAK_MINUTES,
+): boolean {
+  return s.phase === "break" && s.plannedSeconds === longBreakMinutes * 60;
 }

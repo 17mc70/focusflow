@@ -9,10 +9,14 @@ import { useTimer } from "@/features/timer/useTimer";
 import { TasksView } from "@/features/tasks/TasksView";
 import { useTasks } from "@/features/tasks/useTasks";
 import { StatsView } from "@/features/stats/StatsView";
+import { SettingsView } from "@/features/settings/SettingsView";
 import { listDailyFocus } from "@/lib/db";
 import { useTheme } from "@/lib/useTheme";
 import { useHourBand } from "@/lib/useHourBand";
 import { useToday } from "@/lib/useToday";
+import { ONBOARDED_KEY, useSettings } from "@/lib/settings";
+import { shortcutCapture, useNativeSettings } from "@/lib/useNativeSettings";
+import { shortcutLabel } from "@/lib/hotkey";
 
 const SOUND_KEY = "ff-sound";
 
@@ -53,6 +57,8 @@ export default function App() {
   const [compact, setCompact] = useState(false);
   /** 窗口是否露在桌面上。藏进托盘后画面没人看:动画停摆、雨势不再逐帧更新 */
   const [shown, setShown] = useState(true);
+  const { settings, update: updateSettings } = useSettings();
+  const { native, setAutostart, setShortcut } = useNativeSettings();
 
   useEffect(() => {
     localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
@@ -74,11 +80,17 @@ export default function App() {
     },
     completedToday: today.tomatoes,
     soundOn,
+    settings,
   });
 
   useEffect(() => {
     refreshToday();
   }, [refreshToday, timer.state.phase, day]);
+
+  // 起过第一炷就记下,首启题记从此不再出现。记在这里:人停在别的页上时经快捷键起的课,今日页并不在场
+  useEffect(() => {
+    if (timer.state.phase !== "idle") localStorage.setItem(ONBOARDED_KEY, "1");
+  }, [timer.state.phase]);
 
   // 起课 / 暂停 / 续课:闲置就起课,否则切换暂停。空格、全局快捷键共用
   const timerRef = useRef(timer);
@@ -109,8 +121,11 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggleFromKey]);
 
-  // 全局快捷键(Ctrl+Alt+Space):在任何窗口里都等同空格
-  useTauriEvent("global-toggle", toggleFromKey);
+  // 全局快捷键:在任何窗口里都等同空格。凡例页正在录新快捷键时按下的不算
+  useTauriEvent("global-toggle", () => {
+    if (shortcutCapture.active()) return;
+    toggleFromKey();
+  });
   useTauriEvent<boolean>("compact-changed", (isCompact) => setCompact(isCompact === true));
   useTauriEvent<boolean>("shown-changed", (isShown) => setShown(isShown !== false));
 
@@ -153,7 +168,12 @@ export default function App() {
               </div>
             )}
             {view === "timer" ? (
-              <TimerView timer={timer} tasks={todoTasks} still={!shown} />
+              <TimerView
+                timer={timer}
+                tasks={todoTasks}
+                still={!shown}
+                hotkey={shortcutLabel(native.shortcut)}
+              />
             ) : view === "tasks" ? (
               <TasksView
                 tasks={tasks}
@@ -162,8 +182,18 @@ export default function App() {
                 onRename={rename}
                 onRemove={remove}
               />
-            ) : (
+            ) : view === "stats" ? (
               <StatsView />
+            ) : (
+              <SettingsView
+                settings={settings}
+                onChange={updateSettings}
+                soundOn={soundOn}
+                onToggleSound={() => setSoundOn((v) => !v)}
+                native={native}
+                onAutostart={setAutostart}
+                onShortcut={setShortcut}
+              />
             )}
           </main>
           <FooterBar

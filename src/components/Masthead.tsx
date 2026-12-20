@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { greeting } from "@/lib/format";
 import { useToday } from "@/lib/useToday";
 
-export type ViewId = "timer" | "tasks" | "stats";
+export type ViewId = "timer" | "tasks" | "stats" | "settings";
 
 interface MastheadProps {
   view: ViewId;
@@ -15,6 +15,8 @@ const ITEMS: { id: ViewId; label: string }[] = [
   { id: "timer", label: "今日" },
   { id: "tasks", label: "日课" },
   { id: "stats", label: "检历" },
+  // 凡例:历书里说明体例的那一页,这里放时长、歇、快捷键这些规矩
+  { id: "settings", label: "凡例" },
 ];
 
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];

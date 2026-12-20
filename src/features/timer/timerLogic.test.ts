@@ -50,6 +50,26 @@ describe("isLongBreakSegment", () => {
   });
 });
 
+describe("长歇的规矩跟着凡例走", () => {
+  it("每逢三炷:今日已功成两炷,再功成一炷(第三炷)才升为长歇", () => {
+    expect(isLongBreak(2, 3)).toBe(true);
+    expect(isLongBreak(1, 3)).toBe(false);
+    expect(isLongBreak(3, 3)).toBe(false);
+    expect(isLongBreak(5, 3)).toBe(true);
+    // 不传仍是默认的每四炷
+    expect(isLongBreak(2)).toBe(false);
+    expect(isLongBreak(3)).toBe(true);
+  });
+
+  it("长歇改成二十分:二十分的歇才是长歇,十五分的不算", () => {
+    const twenty = break_({ plannedSeconds: 20 * 60 });
+    const fifteen = break_({ plannedSeconds: 15 * 60 });
+    expect(isLongBreakSegment(twenty, 20)).toBe(true);
+    expect(isLongBreakSegment(fifteen, 20)).toBe(false);
+    expect(isLongBreakSegment(fifteen)).toBe(true);
+  });
+});
+
 describe("elapsedOf", () => {
   it("闲置时为 0", () => {
     expect(elapsedOf(BASE_STATE, T0 + 10 * MIN)).toBe(0);

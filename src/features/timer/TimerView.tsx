@@ -4,11 +4,11 @@ import { cnNum } from "@/lib/format";
 import { InkRing } from "@/components/InkRing";
 import { Clock } from "@/components/Clock";
 import {
-  FOCUS_CHOICES,
   formatClock,
   type useTimer,
 } from "./useTimer";
 import { rainIntensity } from "./rainSound";
+import { ONBOARDED_KEY } from "@/lib/settings";
 import { MountainRange, Rain } from "@/components/MountainScene";
 
 interface TimerViewProps {
@@ -16,6 +16,8 @@ interface TimerViewProps {
   tasks: { id: number; title: string }[];
   /** 窗口藏进托盘了:画面没人看,雨势取常量,免得每次刷新都重绘整片雨层 */
   still?: boolean;
+  /** 全局快捷键写给人看的样子,首启题记里提一句 */
+  hotkey: string;
 }
 
 /** 一至十 */
@@ -30,11 +32,18 @@ const YIJI = {
 } as const;
 
 /** 今日:时间悬在天光里,脚下是随相位流转的空山 */
-export function TimerView({ timer, tasks, still = false }: TimerViewProps) {
-  const { state, remainingSeconds, progress, longBreak, actions } = timer;
+export function TimerView({ timer, tasks, still = false, hotkey }: TimerViewProps) {
+  const { state, remainingSeconds, progress, longBreak, focusChoices, actions } = timer;
   const idle = state.phase === "idle";
   const break_ = state.phase === "break";
   const paused = state.paused;
+
+  /** 首启题记:从没起过课时,天光里写两行小字;起过第一炷就收起。「起过」由 App 记,这里只读 */
+  const [intro, setIntro] = useState(() => localStorage.getItem(ONBOARDED_KEY) !== "1");
+  useEffect(() => {
+    if (idle) return;
+    setIntro(false);
+  }, [idle]);
 
   const subject = tasks.find((t) => t.id === state.taskId)?.title ?? "自在课";
   const yiji = break_ ? YIJI.break : paused ? YIJI.paused : idle ? YIJI.idle : YIJI.focus;
@@ -140,7 +149,7 @@ export function TimerView({ timer, tasks, still = false }: TimerViewProps) {
 
         {/* 时长行始终占位:起课后只淡出,山不因此长高一截 */}
         <div className={cn("choices", !idle && "is-hidden")}>
-          {FOCUS_CHOICES.map((m) => {
+          {focusChoices.map((m) => {
             const selected = m === state.focusMinutes;
             return (
               <button
@@ -157,6 +166,14 @@ export function TimerView({ timer, tasks, still = false }: TimerViewProps) {
             );
           })}
         </div>
+
+        {intro && idle && (
+          <p className="intro animate-ink-in">
+            点「坐」或按空格，起一炷；{hotkey}，在任何窗口里都管用
+            <br />
+            关窗不退，藏进托盘；时长与快捷键，在「凡例」里改
+          </p>
+        )}
 
         <MountainRange
           phase={state.phase}

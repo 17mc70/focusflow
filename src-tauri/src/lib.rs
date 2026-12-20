@@ -22,18 +22,30 @@ const EXPANDED: (f64, f64) = (960.0, 680.0);
 const EXPANDED_MIN: (f64, f64) = (720.0, 560.0);
 const COMPACT: (f64, f64) = (320.0, 88.0);
 
-/// 在任何窗口里起课 / 暂停 / 续课;避开中文输入法占着的 Ctrl+Space、Ctrl+Shift 系
+/// 在任何窗口里起课 / 暂停 / 续课;避开中文输入法占着的 Ctrl+Space、Ctrl+Shift 系。
+/// 只是默认值:凡例页上可改,改了的落在 settings.json
 const TOGGLE_SHORTCUT: &str = "Ctrl+Alt+Space";
 
-/// 落在 app_config_dir 的少量偏好。开机自启必须放在 Rust 侧:托盘菜单要读写它
+/// 落在 app_config_dir 的少量偏好。开机自启与全局快捷键必须放在 Rust 侧:
+/// 一启动就要用,托盘菜单也要读写
 #[derive(Serialize, Deserialize)]
 struct Settings {
     autostart: bool,
+    /// 全局快捷键(global-hotkey 的写法)。旧文件里没有这一项,取默认
+    #[serde(default = "default_shortcut")]
+    shortcut: String,
+}
+
+fn default_shortcut() -> String {
+    TOGGLE_SHORTCUT.to_string()
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { autostart: true }
+        Self {
+            autostart: true,
+            shortcut: default_shortcut(),
+        }
     }
 }
 
@@ -61,6 +73,64 @@ fn save_settings(app: &tauri::AppHandle, settings: &Settings) {
 struct TrayItems {
     compact: MenuItem<tauri::Wry>,
     autostart: CheckMenuItem<tauri::Wry>,
+}
+
+/// 托盘的勾选跟着偏好走:凡例页上改了,托盘也得说同一句话
+fn sync_tray(app: &tauri::AppHandle, settings: &Settings) {
+    if let Some(items) = app.try_state::<TrayItems>() {
+        let _ = items.autostart.set_checked(settings.autostart);
+    }
+}
+
+/// 开机自启只有这一处落实:托盘的勾选与凡例页都走它
+fn apply_autostart(app: &tauri::AppHandle, enabled: bool) -> Result<Settings, String> {
+    if enabled {
+        app.autolaunch().enable()
+    } else {
+        app.autolaunch().disable()
+    }
+    .map_err(|e| e.to_string())?;
+    let settings = Settings {
+        autostart: enabled,
+        ..load_settings(app)
+    };
+    save_settings(app, &settings);
+    sync_tray(app, &settings);
+    let _ = app.emit("settings-changed", &settings);
+    Ok(settings)
+}
+
+// 凡例页经这三个命令读写 Rust 侧的偏好。应用自己的命令不在能力表里管
+#[tauri::command]
+fn get_settings(app: tauri::AppHandle) -> Settings {
+    load_settings(&app)
+}
+
+#[tauri::command]
+fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<Settings, String> {
+    apply_autostart(&app, enabled)
+}
+
+/// 换全局快捷键:先放掉旧的,新的占不到就把旧的请回来——不该因为改坏了就没法起课
+#[tauri::command]
+fn set_shortcut(app: tauri::AppHandle, shortcut: String) -> Result<Settings, String> {
+    let current = load_settings(&app).shortcut;
+    if shortcut == current {
+        return Ok(load_settings(&app));
+    }
+    let hotkeys = app.global_shortcut();
+    let _ = hotkeys.unregister(current.as_str());
+    if let Err(e) = hotkeys.register(shortcut.as_str()) {
+        let _ = hotkeys.register(current.as_str());
+        return Err(e.to_string());
+    }
+    let settings = Settings {
+        shortcut,
+        ..load_settings(&app)
+    };
+    save_settings(&app, &settings);
+    let _ = app.emit("settings-changed", &settings);
+    Ok(settings)
 }
 
 /// 是否收成了小窗;收起之前窗口在哪、多大,展开时还回去
@@ -179,12 +249,12 @@ pub fn run() {
                 .add_migrations("sqlite:app.db", migrations)
                 .build(),
         )
+        .invoke_handler(tauri::generate_handler![
+            get_settings,
+            set_autostart,
+            set_shortcut
+        ])
         .setup(|app| {
-            // 快捷键可能被别的应用占着:占不到就只少一个入口,不该起不来
-            if let Err(e) = app.global_shortcut().register(TOGGLE_SHORTCUT) {
-                eprintln!("global shortcut {TOGGLE_SHORTCUT}: {e}");
-            }
-
             let show = MenuItem::with_id(app, "show", "显示坐香历", true, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "暂停 / 继续", true, None::<&str>)?;
             let skip = MenuItem::with_id(app, "skip", "截课", true, None::<&str>)?;
@@ -193,6 +263,10 @@ pub fn run() {
             // 第一次运行把默认值落盘,偏好从此看得见
             if !settings_path(app.handle()).exists() {
                 save_settings(app.handle(), &settings);
+            }
+            // 快捷键可能被别的应用占着:占不到就只少一个入口,不该起不来
+            if let Err(e) = app.global_shortcut().register(settings.shortcut.as_str()) {
+                eprintln!("global shortcut {}: {e}", settings.shortcut);
             }
             let autostart =
                 CheckMenuItem::with_id(app, "autostart", "开机自启", true, settings.autostart, None::<&str>)?;
@@ -250,19 +324,12 @@ pub fn run() {
                         }
                     }
                     "autostart" => {
+                        // 菜单库派发点击之前已经自己翻过勾选,这里读到的是新状态
                         let item = app.state::<TrayItems>().autostart.clone();
-                        let next = !item.is_checked().unwrap_or(false);
-                        let applied = if next {
-                            app.autolaunch().enable()
-                        } else {
-                            app.autolaunch().disable()
-                        };
-                        match applied {
-                            Ok(()) => {
-                                let _ = item.set_checked(next);
-                                save_settings(app, &Settings { autostart: next });
-                            }
-                            Err(e) => eprintln!("autostart: {e}"),
+                        let next = item.is_checked().unwrap_or(false);
+                        if let Err(e) = apply_autostart(app, next) {
+                            eprintln!("autostart: {e}");
+                            let _ = item.set_checked(!next);
                         }
                     }
                     "quit" => app.exit(0),

@@ -1,0 +1,73 @@
+/** 默认的全局快捷键。Rust 侧(lib.rs 的 TOGGLE_SHORTCUT)与它必须一致 */
+export const DEFAULT_SHORTCUT = "Ctrl+Alt+Space";
+
+export interface KeyLike {
+  code: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+}
+
+/** 认得的键(键名即 KeyboardEvent.code)与写给人看的名字;Super 只是修饰键,不出现在这里 */
+const KEY_NAMES: Record<string, string> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Space: "Space",
+  Enter: "Enter",
+  Tab: "Tab",
+  Backspace: "Backspace",
+  Home: "Home",
+  End: "End",
+  PageUp: "PageUp",
+  PageDown: "PageDown",
+  Insert: "Insert",
+  Delete: "Delete",
+  PrintScreen: "PrtSc",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};
+const SUPER = "Win";
+
+/** 字母、数字、F1–F12 与 KEY_NAMES 里的键 */
+function keyOf(code: string): string | null {
+  if (/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2]))$/.test(code)) return code;
+  if (code === "NumpadEnter") return "Enter";
+  return code in KEY_NAMES ? code : null;
+}
+
+/**
+ * 按下的这一下 → 组合键串(global-hotkey 的写法),比如 Ctrl+Alt+Space。
+ * 只按着修饰键、或者不带 Ctrl / Alt / Win 的,都不成立——
+ * 裸键会被全局占住,别处就打不出这个字了
+ */
+export function shortcutOf(e: KeyLike): string | null {
+  const key = keyOf(e.code);
+  if (!key) return null;
+  if (!e.ctrlKey && !e.altKey && !e.metaKey) return null;
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (e.metaKey) mods.push("Super");
+  return [...mods, key].join("+");
+}
+
+/** 组合键串 → 写给人看:Ctrl+Alt+Space → Ctrl + Alt + Space */
+export function shortcutLabel(shortcut: string): string {
+  return shortcut
+    .split("+")
+    .map((token) => KEY_NAMES[token] ?? (token === "Super" ? SUPER : token.replace(/^(Key|Digit)/, "")))
+    .join(" + ");
+}
