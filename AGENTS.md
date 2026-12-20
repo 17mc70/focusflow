@@ -10,7 +10,7 @@
 npm run tauri dev          # 真实桌面窗口（需 Rust + MSVC Build Tools + Windows SDK）
 npm run dev                # 仅前端预览 http://localhost:1420，数据库/窗口/通知/托盘全部静默降级
 npm run build              # tsc + vite，前端验证
-npm test                   # vitest，只测纯逻辑：计时、凡例规矩、快捷键、雨势
+npm test                   # vitest，只测纯逻辑：计时、凡例规矩、快捷键、雨势、功课（连续、时辰）
 npm run tauri build -- --bundles nsis  # 打安装包，产物在 src-tauri/target/release/bundle/nsis/
 cd src-tauri && cargo check  # Rust 侧验证
 ```
@@ -30,15 +30,20 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 ## 目录与约定
 
 - `src/features/{timer,tasks,stats,settings}/` —— 一功能一目录，状态由 hook 承载（`useTimer`、`useTasks`）
-- `src/features/settings/SettingsView.tsx` —— 凡例页：历书里说明体例的那一页，放三档时长、小憩、每逢几炷长歇、长歇、快捷键、听雨、开机自启。一行一条规矩，择词加朱圈（与今日页选时长同一个手法），不设下拉、滑杆、开关
+- `src/features/settings/SettingsView.tsx` —— 凡例页：历书里说明体例的那一页，放三档时长、小憩、每逢几炷长歇、长歇、日课（默认的约）、快捷键、听雨、开机自启。一行一条规矩，择词加朱圈（与今日页选时长同一个手法），不设下拉、滑杆、开关
 - `src/lib/settings.ts` —— 凡例上规矩的默认值、校验与读取（`ff-settings`）。长歇的各档不与小憩重样：一段歇靠长短认名
 - `src/lib/hotkey.ts` —— 按键 → 组合键串（global-hotkey 的写法）与写给人看的名字；`DEFAULT_SHORTCUT` 与 `lib.rs` 的 `TOGGLE_SHORTCUT` 必须一致
 - `src/lib/useNativeSettings.ts` —— Rust 侧偏好（`settings.json`：开机自启、快捷键）的读取与修改，经命令 `get_settings` / `set_autostart` / `set_shortcut`
 - `src/features/timer/timerLogic.ts` —— 计时纯逻辑（状态形状、过期结算、长歇判定），不碰 React 与 Tauri，`npm test` 测的就是这类纯逻辑
+- `src/lib/practice.ts` —— 功课的规矩：连续怎么数（`streakDays`）、最定的时辰怎么算（`bestBand`）、一炷一笔三个字（`MARKS`），纯逻辑，`npm test` 测它
+- `src/lib/usePractice.ts` —— 今日之约 / 今日不坐（按天记在 `day_records`）与一炷一笔（`focus_sessions.mark`）的状态。**落印则约定**：坐满后 `setVow` 不再生效；一笔只在歇着时问，起了课就收，重启后把今天最近一炷接回来
+- `src/components/MarkChoices.tsx` —— 定 / 散 / 昏三个择词，今日页与小窗共用
 - `src/features/timer/rainSound.ts` —— 听雨：WebAudio 合成的雨声与磬，零音频资产；雨势函数 `rainIntensity()` 让画面上的雨与听见的雨共用同一个数
 - `src/components/{Clock,CompactBar}.tsx` —— 逐字定宽的倒计时（整幅与小窗共用）、收成一条的小窗
-- `src/lib/db.ts` —— 唯一数据访问层，不依赖 UI；`types.ts` 是数据契约
+- `src/lib/db.ts` —— 唯一数据访问层，不依赖 UI；`types.ts` 是数据契约。表：`tasks`、`focus_sessions`（`mark` 一炷一笔）、`day_records`（`day`、`vow` 当日的约、`rest` 今日不坐）；改表就加一条 `Migration`（`lib.rs` 里已有 v1、v2）
 - **口径只有一条**：「炷」只数功成，「时长」算功成 + 截课（弃课不入库）。SQL 谓词统一取 `db.ts` 的 `countedFocus()`，别在各查询里各写一遍
+- **连续的口径**：「不断」= 当天功成一炷，或明说了今日不坐；今天还没坐就从昨天数（数字早上不归零）。SQL 统一取 `db.ts` 的 `listCountedDays()`。断了只留空白，不提醒、不追问
+- **托盘图标走事件**：前端换相时 `emit("tray-focus", focusing)`，Rust 用 `include_image!` 的两张图换（专注朱印本色，其余 `icons/tray-ink.png` 淡墨）；悬停提示前端每秒跟着窗口标题改（`TrayIcon.getById("main").setTooltip`），别在 Rust 侧再设一遍
 - 删日课会把它名下的历史并入「自在课」，所以已竟的靠折叠收起、不靠删
 - `App.tsx` 的 `main` 是 `overflow-clip` + `min-h-0`，别改回 `overflow-hidden`：雨层斜着伸出纸面，`overflow-hidden` 的盒子仍可被焦点或脚本滚动，会把倒计时顶出视野；而 `clip` 之后必须配 `min-h-0`，否则内容一长 `main` 被撑高、盖住页脚
 - `src/components/{Masthead,FooterBar}.tsx` —— 全局常驻刊头/页脚，任何新页活在两界之间
@@ -90,10 +95,11 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 - 已完成：口径拆分（炷数只算功成、时长含截课）、长歇（今日每功成四炷，下一次小憩升为十五分钟；歇完不自动接课）、检历「诸课」（近十四日各日课的炷数与时长）、已竟日课折叠、vitest 纯逻辑测试
 - 已完成（0.2.0）：听雨（合成雨声与一声磬，页脚开关，默认开）、全局快捷键 Ctrl+Alt+Space、收成置顶小窗、托盘勾选开机自启、朱印应用图标、NSIS 安装包
 - 已完成（0.3.0）：凡例页——三档时长（五至九十分，三格底线输入）、小憩、每逢几炷长歇、长歇、快捷键（在页上按下新组合即改，被占会提示并可还原）、听雨、开机自启；首启题记——第一次起课前今日页天光里的两行小字，起过一炷即逝；修掉托盘「开机自启」点了没反应
+- 已完成（0.4.0）：今日之约（页脚择词、凡例「日课」一行、坐满落四字方印「日课功成」、落印则约定）；一炷一笔（定 / 散 / 昏：歇时浮在时长行淡出的位置，歇完挪到主钮左空位，小窗里也问，落库 `mark`）；今日不坐（主钮右空位，检历空心圈）；检历两句「连续 N 日」「最定的时辰」；托盘图标随相位换色（专注朱印本色，其余淡墨）
 - 托盘七项已在真实窗口里真点过：开机自启（两个方向）、收成小窗 / 展开、窗口藏着时的暂停 / 继续 / 截课 / 显示；只有「退出」没代点
 - 还没验过的：开机自启在**真实登录**时能否拉起（装好后还没发生过登录——会话重建过，但查不到相应的登录事件，应用是 12-19 23:10 自己正常退出的，不是崩溃）
-- 下一步按 PRODUCT.md 的五步路线：第 1、2 步已完，第 3 步是月历、连续天数、手账。三个工作日的试用约定照旧：每天至少四炷，之后一起看库里的数据，再定第 3 步的细节
-- 未做：手账页（刊头不放占位，做成再放回）；页面右侧的滚动条还是系统原样（日课簿、检历、凡例都一样）
+- 下一步：第 1、2 步已完；第 3 步「回看与记录」已做今日之约、一炷一笔、连续与今日不坐（0.4.0）。余下的等试用数据出来再定：历的形态（月卷还是月历格）、空心圈与节点的落处、宜忌个性化、某一天里可写的一行。三个工作日的试用约定照旧：每天至少四炷（今日之约默认四炷），之后一起看库里的数据
+- 未做：手账并进历，不单开页（刊头不放占位）；页面右侧的滚动条还是系统原样（日课簿、检历、凡例都一样；凡例八行，默认高度下要滚动）
 - 路线之外暂缓：日课手动排序与预估炷数；导出/备份不靠卡点，记满一个月时必须做
 - 计时基于 `startAt` 时间戳推算，切后台或重启不走时；进行中会话存 `localStorage`（`ff-timer-state`）
 - 关闭窗口 = 隐藏到托盘、计时继续；退出走托盘菜单。改窗口行为前先确认这是有意设计

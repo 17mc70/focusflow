@@ -10,6 +10,7 @@ import {
 import { rainIntensity } from "./rainSound";
 import { ONBOARDED_KEY } from "@/lib/settings";
 import { MountainRange, Rain } from "@/components/MountainScene";
+import { MarkChoices, type MarkHandle } from "@/components/MarkChoices";
 
 interface TimerViewProps {
   timer: ReturnType<typeof useTimer>;
@@ -18,6 +19,13 @@ interface TimerViewProps {
   still?: boolean;
   /** 全局快捷键写给人看的样子,首启题记里提一句 */
   hotkey: string;
+  /** 今日已课几炷:一炷未坐时才有「今日不坐」 */
+  todayTomatoes: number;
+  /** 明说了今日不坐 */
+  rest: boolean;
+  onRest: (rest: boolean) => void;
+  /** 一炷一笔:功成或截课之后、起下一炷之前才问;没有可问的就是 null */
+  mark?: MarkHandle | null;
 }
 
 /** 一至十 */
@@ -32,7 +40,16 @@ const YIJI = {
 } as const;
 
 /** 今日:时间悬在天光里,脚下是随相位流转的空山 */
-export function TimerView({ timer, tasks, still = false, hotkey }: TimerViewProps) {
+export function TimerView({
+  timer,
+  tasks,
+  still = false,
+  hotkey,
+  todayTomatoes,
+  rest,
+  onRest,
+  mark = null,
+}: TimerViewProps) {
   const { state, remainingSeconds, progress, longBreak, focusChoices, actions } = timer;
   const idle = state.phase === "idle";
   const break_ = state.phase === "break";
@@ -147,24 +164,33 @@ export function TimerView({ timer, tasks, still = false, hotkey }: TimerViewProp
           )}
         </div>
 
-        {/* 时长行始终占位:起课后只淡出,山不因此长高一截 */}
-        <div className={cn("choices", !idle && "is-hidden")}>
-          {focusChoices.map((m) => {
-            const selected = m === state.focusMinutes;
-            return (
-              <button
-                key={m}
-                aria-pressed={selected}
-                tabIndex={idle ? 0 : -1}
-                className={cn("choice", selected && "is-selected")}
-                onClick={() => actions.setFocusMinutes(m)}
-              >
-                <InkRing ghost />
-                {cnNum(m)}分
-                {selected && <InkRing />}
-              </button>
-            );
-          })}
+        {/* 时长行始终占位:起课后只淡出,山不因此长高一截。
+            一炷一笔歇着时浮在它淡出的位置,山同样不动 */}
+        <div className="choices-slot">
+          <div className={cn("choices", !idle && "is-hidden")}>
+            {focusChoices.map((m) => {
+              const selected = m === state.focusMinutes;
+              return (
+                <button
+                  key={m}
+                  aria-pressed={selected}
+                  tabIndex={idle ? 0 : -1}
+                  className={cn("choice", selected && "is-selected")}
+                  onClick={() => actions.setFocusMinutes(m)}
+                >
+                  <InkRing ghost />
+                  {cnNum(m)}分
+                  {selected && <InkRing />}
+                </button>
+              );
+            })}
+          </div>
+
+          {break_ && mark && (
+            <div className="mark animate-ink-in">
+              <MarkChoices lead="这一炷" value={mark.value} onPick={mark.onPick} />
+            </div>
+          )}
         </div>
 
         {intro && idle && (
@@ -182,26 +208,28 @@ export function TimerView({ timer, tasks, still = false, hotkey }: TimerViewProp
 
         <div className="controls">
           <div className="side">
-            {!idle &&
-              (confirmReset ? (
-                <span className="confirm">
-                  <button
-                    className="confirm-yes"
-                    onClick={() => {
-                      actions.reset();
-                    }}
-                  >
-                    果弃
-                  </button>
-                  <button className="confirm-no" onClick={() => setConfirmReset(false)}>
-                    罢了
-                  </button>
-                </span>
-              ) : (
-                <button className="ghost" onClick={() => setConfirmReset(true)}>
-                  弃课
+            {idle ? (
+              // 歇完了还没起下一炷:那一笔挪到这里,仍可改点
+              mark && <MarkChoices value={mark.value} onPick={mark.onPick} />
+            ) : confirmReset ? (
+              <span className="confirm">
+                <button
+                  className="confirm-yes"
+                  onClick={() => {
+                    actions.reset();
+                  }}
+                >
+                  果弃
                 </button>
-              ))}
+                <button className="confirm-no" onClick={() => setConfirmReset(false)}>
+                  罢了
+                </button>
+              </span>
+            ) : (
+              <button className="ghost" onClick={() => setConfirmReset(true)}>
+                弃课
+              </button>
+            )}
           </div>
 
           <button
@@ -219,7 +247,19 @@ export function TimerView({ timer, tasks, still = false, hotkey }: TimerViewProp
           </button>
 
           <div className="side">
-            {!idle && (
+            {idle ? (
+              // 一炷未坐才有得说;说了带朱圈,再点取消
+              todayTomatoes === 0 && (
+                <button
+                  className={cn("ghost rest-btn", rest && "is-active")}
+                  aria-pressed={rest}
+                  onClick={() => onRest(!rest)}
+                >
+                  今日不坐
+                  {rest && <InkRing />}
+                </button>
+              )
+            ) : (
               <button className="ghost" onClick={() => actions.skip()}>
                 截课
               </button>

@@ -1,6 +1,15 @@
 import { useEffect, useId, useState } from "react";
-import { listDailyFocus, listTaskFocus, type DailyFocus, type TaskFocus } from "@/lib/db";
-import { formatDuration } from "@/lib/format";
+import {
+  listCountedDays,
+  listDailyFocus,
+  listMarks,
+  listRestDays,
+  listTaskFocus,
+  type DailyFocus,
+  type TaskFocus,
+} from "@/lib/db";
+import { cnNum, formatDuration } from "@/lib/format";
+import { bestBand, streakDays } from "@/lib/practice";
 import { cn } from "@/lib/utils";
 import { useToday } from "@/lib/useToday";
 import { InkWashFilter, ridgePath } from "@/components/MountainScene";
@@ -26,6 +35,10 @@ function localDay(offsetDays: number): { key: string; d: Date } {
 export function StatsView() {
   const [rows, setRows] = useState<DailyFocus[] | null>(null);
   const [tasks, setTasks] = useState<TaskFocus[]>([]);
+  /** 算「不断」的日子、明说不坐的日子、最定的时辰 */
+  const [counted, setCounted] = useState<ReadonlySet<string>>(new Set());
+  const [restDays, setRestDays] = useState<ReadonlySet<string>>(new Set());
+  const [band, setBand] = useState<string | null>(null);
   const day = useToday();
   const id = useId();
 
@@ -36,6 +49,15 @@ export function StatsView() {
     listTaskFocus(DAYS)
       .then(setTasks)
       .catch(() => setTasks([]));
+    listCountedDays()
+      .then((d) => setCounted(new Set(d)))
+      .catch(() => setCounted(new Set()));
+    listRestDays(DAYS)
+      .then((d) => setRestDays(new Set(d)))
+      .catch(() => setRestDays(new Set()));
+    listMarks()
+      .then((m) => setBand(bestBand(m)))
+      .catch(() => setBand(null));
   }, [day]);
 
   if (rows === null) return null;
@@ -68,6 +90,7 @@ export function StatsView() {
     return [((i + 0.5) / DAYS) * CHART_W, BASE_Y - (seconds / maxSeconds) * PEAK_H];
   });
   const ridge = ridgePath(peaks, 0.75);
+  const streak = streakDays(today, counted);
 
   const figures: [string, string][] = [
     ["今日炷数", String(todayRow.tomatoes)],
@@ -76,7 +99,7 @@ export function StatsView() {
   ];
 
   return (
-    <div className="animate-in-up relative mx-auto flex h-full w-full max-w-[680px] flex-col gap-6 overflow-y-auto px-8 py-8">
+    <div className="animate-in-up relative mx-auto flex h-full w-full max-w-[680px] flex-col gap-5 overflow-y-auto px-8 py-8">
       <h1 className="text-[20px] font-bold tracking-[0.35em]">检历</h1>
 
       <div className="grid grid-cols-3 gap-4">
@@ -86,6 +109,12 @@ export function StatsView() {
             <div className="mt-2 text-[30px] font-medium leading-none tabular-nums">{value}</div>
           </div>
         ))}
+      </div>
+
+      {/* 功课两句:左「连续几日」,右「最定的时辰」——记的不够就照实说 */}
+      <div className="-mt-3 flex justify-between text-[12px] tracking-[0.15em] text-muted-foreground">
+        <span>{streak > 0 ? `连续${cnNum(streak)}日` : ""}</span>
+        <span>{band ? `最定的时辰 · ${band}` : "再记几笔方知"}</span>
       </div>
 
       <div>
@@ -126,6 +155,21 @@ export function StatsView() {
             r="2.4"
             fill="var(--cinnabar)"
           />
+          {/* 明说不坐的日子:基线上一枚空心圈,连续照算 */}
+          {days.map(({ key }, i) =>
+            restDays.has(key) ? (
+              <circle
+                key={key}
+                cx={((i + 0.5) / DAYS) * CHART_W}
+                cy={BASE_Y}
+                r="3"
+                fill="var(--paper-now)"
+                stroke="var(--cinnabar)"
+                strokeWidth="1.2"
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : null,
+          )}
         </svg>
 
         <div className="grid grid-cols-[repeat(14,minmax(0,1fr))]">
@@ -152,6 +196,8 @@ export function StatsView() {
                       {r.tomatoes}
                       <span className="ml-0.5 text-[10px] text-muted-foreground">炷</span>
                     </>
+                  ) : restDays.has(key) ? (
+                    <span className="text-[11px] text-muted-foreground/60">不坐</span>
                   ) : (
                     <span className="text-[11px] text-muted-foreground/60">无课</span>
                   )}

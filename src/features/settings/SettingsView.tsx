@@ -8,6 +8,7 @@ import {
   BREAK_CHOICES,
   LONG_BREAK_CHOICES,
   LONG_BREAK_EVERY_CHOICES,
+  VOW_CHOICES,
   parseFocusChoice,
   sortedFocus,
   type Settings,
@@ -30,6 +31,7 @@ const LONG_BREAK_EVERY_OPTIONS = LONG_BREAK_EVERY_CHOICES.map((n) => ({
   label: `${cnNum(n)}炷`,
 }));
 const LONG_BREAK_OPTIONS = LONG_BREAK_CHOICES.map((n) => ({ value: n, label: minutes(n) }));
+const VOW_OPTIONS = VOW_CHOICES.map((n) => ({ value: n, label: `${cnNum(n)}炷` }));
 const ON_OFF = [
   { value: true, label: "开" },
   { value: false, label: "关" },
@@ -230,6 +232,10 @@ export function SettingsView({
             value={settings.longBreakMinutes}
             onPick={(longBreakMinutes) => onChange({ longBreakMinutes })}
           />
+        </Row>
+
+        <Row title="日课" note="今天打算坐几炷 · 每天先沿用这个数，页脚上可改">
+          <Choices options={VOW_OPTIONS} value={settings.vow} onPick={(vow) => onChange({ vow })} />
         </Row>
 
         <Row title="快捷键" note="在任何窗口里起课 / 暂停 / 续课">

@@ -9,6 +9,8 @@ export interface Settings {
   /** 今日每功成这么多炷,下一次小憩升为长歇 */
   longBreakEvery: number;
   longBreakMinutes: number;
+  /** 今日之约:今天打算坐几炷。这里存的是上一次定的数目,每天先拿它垫上 */
+  vow: number;
 }
 
 export const FOCUS_MIN = 5;
@@ -17,12 +19,14 @@ export const BREAK_CHOICES = [3, 5, 10] as const;
 export const LONG_BREAK_EVERY_CHOICES = [2, 3, 4, 6] as const;
 /** 与小憩的各档不重样:一段歇的长短就是它的名字,重了会认错 */
 export const LONG_BREAK_CHOICES = [15, 20, 25, 30] as const;
+export const VOW_CHOICES = [2, 4, 6, 8] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   focus: [15, 25, 45],
   breakMinutes: 5,
   longBreakEvery: 4,
   longBreakMinutes: 15,
+  vow: 4,
 };
 
 const STORAGE_KEY = "ff-settings";
@@ -78,6 +82,7 @@ export function parseSettings(raw: string | null): Settings {
       LONG_BREAK_CHOICES,
       DEFAULT_SETTINGS.longBreakMinutes,
     ),
+    vow: oneOf(d.vow, VOW_CHOICES, DEFAULT_SETTINGS.vow),
   };
 }
 

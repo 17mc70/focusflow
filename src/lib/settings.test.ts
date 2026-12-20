@@ -50,7 +50,13 @@ describe("parseSettings", () => {
   });
 
   it("存了什么就读什么", () => {
-    const saved = { focus: [20, 30, 50], breakMinutes: 10, longBreakEvery: 3, longBreakMinutes: 25 };
+    const saved = {
+      focus: [20, 30, 50],
+      breakMinutes: 10,
+      longBreakEvery: 3,
+      longBreakMinutes: 25,
+      vow: 6,
+    };
     expect(parseSettings(JSON.stringify(saved))).toEqual(saved);
   });
 
@@ -60,6 +66,7 @@ describe("parseSettings", () => {
       breakMinutes: 7,
       longBreakEvery: "四",
       longBreakMinutes: 30,
+      vow: 3,
     };
     expect(parseSettings(JSON.stringify(saved))).toEqual({
       ...DEFAULT_SETTINGS,

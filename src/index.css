@@ -63,6 +63,7 @@
     --animate-ring-draw: ring-draw 0.45s ease-out both;
     --animate-frame-draw: frame-draw 0.6s ease-out both;
     --animate-pop-in: pop-in 0.25s ease-out both;
+    --animate-seal-stamp: seal-stamp 0.4s ease-out both;
 }
 
 :root {
@@ -310,6 +311,13 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
+/* 落印:由大而小压下去,墨色随之坐实 */
+@keyframes seal-stamp {
+    from { opacity: 0; transform: rotate(-3deg) scale(1.4); }
+    55% { opacity: 1; }
+    to { opacity: 1; transform: rotate(-3deg) scale(1); }
+}
+
 /* ===== 墨迹控件:无框无底,只靠墨色深浅应答 ===== */
 .brush-btn {
     display: grid;
@@ -456,6 +464,49 @@
 .picker .is-active .dot {
     background: var(--cinnabar);
 }
+/* 页脚的今日之约:择词横排,向上弹开(页脚贴着窗口底) */
+.picker.is-up {
+    top: auto;
+    bottom: calc(100% + 10px);
+    left: 0;
+    translate: none;
+}
+.picker.is-row {
+    display: flex;
+    gap: 2px;
+    min-width: 0;
+    padding: 4px 6px;
+}
+.picker.is-row button {
+    width: auto;
+    padding: 6px 9px;
+    font-size: 13px;
+}
+
+/* 时长行始终占着位;一炷一笔歇着时浮在它淡出的位置,山同样不动 */
+.choices-slot {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+}
+.choices-slot > .choices {
+    margin-top: 0;
+}
+.mark {
+    position: absolute;
+    inset: 0;
+    z-index: 11;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+.mark-lead {
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    color: var(--muted-foreground);
+}
 
 /* 时长:三个淡墨数字,选中的被朱笔圈点。起课后整行淡出但占位 */
 .choices {
@@ -517,6 +568,13 @@
 }
 .ghost:hover {
     color: var(--ink);
+}
+.ghost.is-active {
+    color: var(--ink);
+}
+/* 今日不坐:说了的带朱圈,再点取消 */
+.rest-btn {
+    position: relative;
 }
 .confirm {
     display: flex;
@@ -716,6 +774,24 @@
     text-align: center;
     transform: rotate(-3deg);
 }
+/* 日课功成:四字方印,落在正字之后。两行横读 */
+.seal-done {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    width: 30px;
+    height: 30px;
+    margin-left: 6px;
+    padding: 2px;
+    border-radius: 3px;
+    background: var(--cinnabar);
+    color: #fdfcf9;
+    font-family: var(--font-brush);
+    font-size: 12px;
+    line-height: 13px;
+    text-align: center;
+    transform: rotate(-3deg);
+}
 
 /* ===== 刊头与页脚:同一张纸的天地头,各一道发丝线 ===== */
 .masthead {
@@ -792,6 +868,9 @@
     letter-spacing: 0.05em;
     color: var(--muted-foreground);
     border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.tally {
+    position: relative;
 }
 .tally b {
     font-size: 16px;
@@ -870,6 +949,15 @@
     letter-spacing: 0.15em;
     color: var(--muted-foreground);
     font-variant-numeric: tabular-nums;
+}
+/* 小窗里的一炷一笔:歇着时第二行换成三个字 */
+.compact-mark {
+    display: flex;
+    gap: 2px;
+}
+.compact-mark .choice {
+    padding: 2px 6px;
+    font-size: 12px;
 }
 .compact-expand {
     flex: none;

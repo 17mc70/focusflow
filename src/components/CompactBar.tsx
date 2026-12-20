@@ -1,6 +1,7 @@
 import { cnNum } from "@/lib/format";
 import { Clock } from "@/components/Clock";
 import { formatClock, type useTimer } from "@/features/timer/useTimer";
+import { MarkChoices, type MarkHandle } from "@/components/MarkChoices";
 
 interface CompactBarProps {
   timer: ReturnType<typeof useTimer>;
@@ -8,10 +9,18 @@ interface CompactBarProps {
   subject: string;
   todayTomatoes: number;
   onExpand: () => void;
+  /** 一炷一笔:小窗里只在歇着时问 */
+  mark?: MarkHandle | null;
 }
 
 /** 小窗:同一个窗口收成的一条,置顶无框,只剩时间与相位。整条可拖(含数字),「展」字展开 */
-export function CompactBar({ timer, subject, todayTomatoes, onExpand }: CompactBarProps) {
+export function CompactBar({
+  timer,
+  subject,
+  todayTomatoes,
+  onExpand,
+  mark = null,
+}: CompactBarProps) {
   const { state, remainingSeconds, progress, longBreak } = timer;
   const idle = state.phase === "idle";
   const break_ = state.phase === "break";
@@ -42,7 +51,13 @@ export function CompactBar({ timer, subject, todayTomatoes, onExpand }: CompactB
           {phaseWord}
           {subject && ` · ${subject}`}
         </span>
-        <span className="compact-sub">{line2}</span>
+        {break_ && mark ? (
+          <span className="compact-mark">
+            <MarkChoices value={mark.value} onPick={mark.onPick} />
+          </span>
+        ) : (
+          <span className="compact-sub">{line2}</span>
+        )}
       </div>
       <button className="compact-expand" onClick={onExpand} title="展开窗口">
         展

@@ -221,6 +221,18 @@ pub fn run() {
                   CREATE INDEX IF NOT EXISTS idx_focus_sessions_started ON focus_sessions(started_at);",
             kind: MigrationKind::Up,
         },
+        // 功课:一炷一笔落在会话上;今日之约与今日不坐按天记
+        Migration {
+            version: 2,
+            description: "session marks and day records",
+            sql: "ALTER TABLE focus_sessions ADD COLUMN mark TEXT;
+                  CREATE TABLE IF NOT EXISTS day_records (
+                    day TEXT PRIMARY KEY,
+                    vow INTEGER,
+                    rest INTEGER NOT NULL DEFAULT 0
+                  );",
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -297,8 +309,24 @@ pub fn run() {
                 }
             });
 
+            // 托盘图标:专注时朱印本色,其余退成淡墨——红就是在燃。前端换相时发这个事件
+            let handle = app.handle().clone();
+            app.listen("tray-focus", move |event| {
+                let icon = if event.payload() == "true" {
+                    tauri::include_image!("icons/32x32.png")
+                } else {
+                    tauri::include_image!("icons/tray-ink.png")
+                };
+                if let Some(tray) = handle.tray_by_id("main") {
+                    if let Err(e) = tray.set_icon(Some(icon)) {
+                        eprintln!("tray icon: {e}");
+                    }
+                }
+            });
+
+            // 起手是淡墨:前端一挂载就按当前相位发 tray-focus,正在燃的会自己转朱
             TrayIconBuilder::with_id("main")
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon(tauri::include_image!("icons/tray-ink.png"))
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {

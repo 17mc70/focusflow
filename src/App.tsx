@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { Masthead, type ViewId } from "@/components/Masthead";
 import { FooterBar } from "@/components/FooterBar";
@@ -14,7 +14,9 @@ import { listDailyFocus } from "@/lib/db";
 import { useTheme } from "@/lib/useTheme";
 import { useHourBand } from "@/lib/useHourBand";
 import { useToday } from "@/lib/useToday";
-import { ONBOARDED_KEY, useSettings } from "@/lib/settings";
+import { ONBOARDED_KEY, useSettings, type Settings } from "@/lib/settings";
+import { localDayKey } from "@/lib/practice";
+import { useDayVow, useSessionMark } from "@/lib/usePractice";
 import { shortcutCapture, useNativeSettings } from "@/lib/useNativeSettings";
 import { shortcutLabel } from "@/lib/hotkey";
 
@@ -59,6 +61,10 @@ export default function App() {
   const [shown, setShown] = useState(true);
   const { settings, update: updateSettings } = useSettings();
   const { native, setAutostart, setShortcut } = useNativeSettings();
+  /** 今日之约与今日不坐:按天记在库里 */
+  const dayVow = useDayVow(localDayKey(day), settings.vow, today.tomatoes);
+  /** 一炷一笔的钩子要读计时相位,计时器入库时又要交给它:中间隔一个 ref */
+  const sessionMarkRef = useRef<ReturnType<typeof useSessionMark> | null>(null);
 
   useEffect(() => {
     localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
@@ -78,10 +84,31 @@ export default function App() {
       refresh();
       refreshToday();
     },
+    onFocusRecorded: (session) => sessionMarkRef.current?.onFocusRecorded(session),
     completedToday: today.tomatoes,
     soundOn,
     settings,
   });
+  const sessionMark = useSessionMark(timer.state.phase);
+  sessionMarkRef.current = sessionMark;
+
+  /** 有可问的一笔时,交给今日页与小窗的那句话 */
+  const markHandle = useMemo(
+    () =>
+      sessionMark.pending
+        ? { value: sessionMark.pending.mark, onPick: sessionMark.mark }
+        : null,
+    [sessionMark.pending, sessionMark.mark],
+  );
+
+  // 凡例上改了日课:那是「上一次定的数目」,今天的约也跟着改——今天的印落了就不改
+  const changeSettings = useCallback(
+    (patch: Partial<Settings>) => {
+      updateSettings(patch);
+      if (patch.vow !== undefined) dayVow.setVow(patch.vow);
+    },
+    [updateSettings, dayVow.setVow],
+  );
 
   useEffect(() => {
     refreshToday();
@@ -148,14 +175,15 @@ export default function App() {
       data-compact={compact ? "true" : undefined}
       data-hidden={shown ? undefined : "true"}
     >
-      {compact ? (
-        <CompactBar
-          timer={timer}
-          subject={subject}
-          todayTomatoes={today.tomatoes}
-          onExpand={toggleCompact}
-        />
-      ) : (
+        {compact ? (
+          <CompactBar
+            timer={timer}
+            subject={subject}
+            todayTomatoes={today.tomatoes}
+            onExpand={toggleCompact}
+            mark={markHandle}
+          />
+        ) : (
         <>
           <Masthead view={view} onChange={setView} />
           {/* clip 而非 hidden:雨层斜着伸出纸面约两百像素,overflow-hidden 的盒子仍可被焦点或脚本滚动,会把倒计时顶出视野。
@@ -173,6 +201,10 @@ export default function App() {
                 tasks={todoTasks}
                 still={!shown}
                 hotkey={shortcutLabel(native.shortcut)}
+                todayTomatoes={today.tomatoes}
+                rest={dayVow.rest}
+                onRest={dayVow.setRest}
+                mark={markHandle}
               />
             ) : view === "tasks" ? (
               <TasksView
@@ -187,7 +219,7 @@ export default function App() {
             ) : (
               <SettingsView
                 settings={settings}
-                onChange={updateSettings}
+                onChange={changeSettings}
                 soundOn={soundOn}
                 onToggleSound={() => setSoundOn((v) => !v)}
                 native={native}
@@ -199,6 +231,10 @@ export default function App() {
           <FooterBar
             today={today}
             celebrateKey={timer.celebrateKey}
+            vow={dayVow.vow}
+            sealed={dayVow.sealed}
+            rest={dayVow.rest}
+            onVow={dayVow.setVow}
             theme={theme}
             onThemeChange={setTheme}
             soundOn={soundOn}

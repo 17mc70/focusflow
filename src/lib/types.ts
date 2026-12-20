@@ -12,6 +12,8 @@ export interface Task {
 
 export type SessionMode = "focus" | "break";
 export type SessionStatus = "completed" | "abandoned";
+/** 一炷一笔:这一炷坐得怎样。定 = 进去了,散 = 分了心,昏 = 犯了困 */
+export type SessionMark = "settled" | "scattered" | "drowsy";
 
 export interface FocusSession {
   id: number;

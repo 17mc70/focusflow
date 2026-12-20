@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { FocusSession, Task } from "./types";
+import type { FocusSession, SessionMark, Task } from "./types";
 
 /**
  * 数据访问层:只依赖 Tauri SQL 插件,不依赖任何 UI,
@@ -141,4 +141,104 @@ export async function insertFocusSession(
       session.status,
     ],
   );
+}
+
+// ===== 功课:一炷一笔、今日之约、今日不坐 =====
+
+/** 给某一炷补上一笔。功成与截课都认,按起点对上那一行 */
+export async function setSessionMark(startedAt: string, mark: SessionMark): Promise<void> {
+  const d = await getDb();
+  await d.execute(
+    "UPDATE focus_sessions SET mark = $1 WHERE mode = 'focus' AND started_at = $2",
+    [mark, startedAt],
+  );
+}
+
+/** 最近的一炷(功成或截课)与其一笔;一炷都没有就是 null */
+export async function latestFocusMark(): Promise<{
+  started_at: string;
+  ended_at: string;
+  mark: SessionMark | null;
+} | null> {
+  const d = await getDb();
+  const rows = await d.select<
+    { started_at: string; ended_at: string; mark: SessionMark | null }[]
+  >(
+    `SELECT started_at, ended_at, mark FROM focus_sessions
+     WHERE mode = 'focus' AND status IN ('completed', 'abandoned')
+     ORDER BY ended_at DESC LIMIT 1`,
+  );
+  return rows[0] ?? null;
+}
+
+/** 记过一笔的各炷:算「最定的时辰」用 */
+export async function listMarks(): Promise<{ started_at: string; mark: SessionMark }[]> {
+  const d = await getDb();
+  return d.select(
+    "SELECT started_at, mark FROM focus_sessions WHERE mode = 'focus' AND mark IS NOT NULL",
+  );
+}
+
+export interface DayRecord {
+  /** 本地日期,YYYY-MM-DD */
+  day: string;
+  /** 当日的约(炷);没定过是 null */
+  vow: number | null;
+  /** 明说了今日不坐 */
+  rest: boolean;
+}
+
+/** 某一天的记录(今日之约、今日不坐);没有就是 null */
+export async function getDayRecord(day: string): Promise<DayRecord | null> {
+  const d = await getDb();
+  const rows = await d.select<{ day: string; vow: number | null; rest: number }[]>(
+    "SELECT day, vow, rest FROM day_records WHERE day = $1",
+    [day],
+  );
+  const r = rows[0];
+  return r ? { day: r.day, vow: r.vow, rest: r.rest === 1 } : null;
+}
+
+/** 定下某一天的约;那一行的「不坐」原样留着 */
+export async function setDayVow(day: string, vow: number): Promise<void> {
+  const d = await getDb();
+  await d.execute(
+    `INSERT INTO day_records (day, vow, rest) VALUES ($1, $2, 0)
+     ON CONFLICT(day) DO UPDATE SET vow = excluded.vow`,
+    [day, vow],
+  );
+}
+
+/** 某一天明说不坐 / 取消;那一行的约原样留着 */
+export async function setDayRest(day: string, rest: boolean): Promise<void> {
+  const d = await getDb();
+  await d.execute(
+    `INSERT INTO day_records (day, vow, rest) VALUES ($1, NULL, $2)
+     ON CONFLICT(day) DO UPDATE SET rest = excluded.rest`,
+    [day, rest ? 1 : 0],
+  );
+}
+
+/** 算「不断」的日子:当天至少功成一炷,或明说了不坐 */
+export async function listCountedDays(): Promise<string[]> {
+  const d = await getDb();
+  const rows = await d.select<{ day: string }[]>(
+    `SELECT DISTINCT date(started_at, 'localtime') AS day FROM focus_sessions
+      WHERE mode = 'focus' AND status = 'completed'
+     UNION
+     SELECT day FROM day_records WHERE rest = 1`,
+  );
+  return rows.map((r) => r.day);
+}
+
+/** 最近 days 天(含今天)里明说不坐的日子 */
+export async function listRestDays(days: number): Promise<string[]> {
+  const d = await getDb();
+  const rows = await d.select<{ day: string }[]>(
+    `SELECT day FROM day_records
+     WHERE rest = 1 AND day >= date('now', 'localtime', $1)
+     ORDER BY day`,
+    [`-${days - 1} days`],
+  );
+  return rows.map((r) => r.day);
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TrayIcon } from "@tauri-apps/api/tray";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { insertFocusSession } from "@/lib/db";
 import type { FocusSession } from "@/lib/types";
@@ -68,6 +68,8 @@ interface UseTimerOptions {
   soundOn?: boolean;
   /** 凡例上的规矩:三档时长、小憩、长歇 */
   settings?: Settings;
+  /** 一炷入库了(功成或截课),把这一笔交给外面:一炷一笔要问它坐得怎样 */
+  onFocusRecorded?: (session: Omit<FocusSession, "id">) => void;
 }
 
 export function useTimer({
@@ -75,6 +77,7 @@ export function useTimer({
   completedToday = 0,
   soundOn = true,
   settings = DEFAULT_SETTINGS,
+  onFocusRecorded,
 }: UseTimerOptions = {}) {
   const [restored] = useState(loadState);
   const [state, setState] = useState<TimerState>(restored.state);
@@ -86,6 +89,8 @@ export function useTimer({
   completedTodayRef.current = completedToday;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const recordedRef = useRef(onFocusRecorded);
+  recordedRef.current = onFocusRecorded;
 
   // 关闭期间走完的那一段在这里补记一次;回调要等挂载后才能拿到最新的刷新函数
   const overdueRef = useRef(restored.overdue);
@@ -94,6 +99,7 @@ export function useTimer({
     if (!session) return;
     overdueRef.current = null;
     persistSession(session, onFocusComplete);
+    if (session.mode === "focus") recordedRef.current?.(session);
   }, [onFocusComplete]);
 
   const running = state.phase !== "idle" && !state.paused;
@@ -176,6 +182,7 @@ export function useTimer({
       }
 
       persistSession(payload, s.phase === "focus" ? onFocusComplete : undefined);
+      if (s.phase === "focus") recordedRef.current?.(payload);
     },
     [onFocusComplete],
   );
@@ -232,6 +239,14 @@ export function useTimer({
       /* 浏览器预览时无托盘,静默降级 */
     }
   }, [state, now]);
+
+  // 托盘图标:专注时朱印本色,其余淡墨——红就是在燃。Rust 侧听着这个事件换图
+  const focusing = state.phase === "focus" && !state.paused;
+  useEffect(() => {
+    emit("tray-focus", focusing).catch(() => {
+      /* 浏览器预览时无事件通道,静默降级 */
+    });
+  }, [focusing]);
 
   // 托盘菜单:窗口藏着时也能暂停/继续、弃课
   const stateRef = useRef(state);
@@ -360,18 +375,17 @@ export function useTimer({
       if (s.phase === "focus") {
         const elapsedSec = Math.round(elapsedOf(s, n) / 1000);
         if (elapsedSec >= 60) {
-          persistSession(
-            {
-              task_id: s.taskId,
-              mode: "focus",
-              started_at: new Date(s.sessionStartAt ?? n).toISOString(),
-              ended_at: new Date(n).toISOString(),
-              planned_seconds: s.plannedSeconds,
-              actual_seconds: elapsedSec,
-              status: "abandoned",
-            },
-            onFocusComplete,
-          );
+          const recorded = {
+            task_id: s.taskId,
+            mode: "focus" as const,
+            started_at: new Date(s.sessionStartAt ?? n).toISOString(),
+            ended_at: new Date(n).toISOString(),
+            planned_seconds: s.plannedSeconds,
+            actual_seconds: elapsedSec,
+            status: "abandoned" as const,
+          };
+          persistSession(recorded, onFocusComplete);
+          recordedRef.current?.(recorded);
         }
         notify("已截课", "此课未竟 · 先歇一歇");
         setState({
