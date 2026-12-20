@@ -62,6 +62,7 @@ React 19 + TypeScript + Vite + Tailwind 4。数据走 Local SQLite（`tauri-plug
 - **自启项的值名必须与 `productName` 同为 `FocusFlow`**（`lib.rs` 里 `app_name` 传的就是它）：NSIS 卸载器按产品名清这条 `HKCU\...\Run` 值，改名就会卸载后留残留
 - 文案一律历书口径：中文数字 `cnNum`、「N 炷」、「已燃 X 成」、四相宜忌词表（题款用）
 - **`DESIGN.md` 是视觉唯一权威**：改界面前先读。不给控件铺实色底、不引入环形进度条/百分比/时间条、深色底、弥散阴影、非整数 px 字号、图片资产
+- **升版本要同步五处**：`package.json`、`package-lock.json`（顶部与根包各一行）、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 里 `focusflow` 那一条、`src-tauri/tauri.conf.json`。漏了不报错，只是悄悄对不上（0.2.0 那次就漏了 lockfile）
 
 ## Tauri 权限
 
