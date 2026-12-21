@@ -6,10 +6,13 @@ import { CompactBar } from "@/components/CompactBar";
 import { MountainRange } from "@/components/MountainScene";
 import { TimerView } from "@/features/timer/TimerView";
 import { useTimer } from "@/features/timer/useTimer";
+import { rainSound } from "@/features/timer/rainSound";
 import { TasksView } from "@/features/tasks/TasksView";
 import { useTasks } from "@/features/tasks/useTasks";
 import { StatsView } from "@/features/stats/StatsView";
+import { SoundView } from "@/features/sound/SoundView";
 import { SettingsView } from "@/features/settings/SettingsView";
+import { useSoundscape, type SoundKind } from "@/lib/soundscape";
 import { listDailyFocus } from "@/lib/db";
 import { useTheme } from "@/lib/useTheme";
 import { useHourBand } from "@/lib/useHourBand";
@@ -61,6 +64,8 @@ export default function App() {
   const [shown, setShown] = useState(true);
   const { settings, update: updateSettings } = useSettings();
   const { native, setAutostart, setShortcut } = useNativeSettings();
+  /** 山声:选中的那一行白噪音,随时能放 */
+  const sound = useSoundscape();
   /** 今日之约与今日不坐:按天记在库里 */
   const dayVow = useDayVow(localDayKey(day), settings.vow, today.tomatoes);
   /** 一炷一笔的钩子要读计时相位,计时器入库时又要交给它:中间隔一个 ref */
@@ -155,6 +160,11 @@ export default function App() {
   });
   useTauriEvent<boolean>("compact-changed", (isCompact) => setCompact(isCompact === true));
   useTauriEvent<boolean>("shown-changed", (isShown) => setShown(isShown !== false));
+  // 托盘「山声 ▸」子菜单:点哪一声即响,点「静」停
+  useTauriEvent<string>("tray-sound", (key) => {
+    if (key === "none") sound.stop();
+    else sound.pick(key as SoundKind);
+  });
 
   // 收窗 / 展开经 Rust 改窗口,回来再由 compact-changed 换版式;
   // 浏览器预览里发不出去这个事件,就地切换以便预览小窗
@@ -165,6 +175,30 @@ export default function App() {
   const todoTasks = tasks.filter((t) => t.status === "todo");
   const hourBand = useHourBand();
   const subject = todoTasks.find((t) => t.id === timer.state.taskId)?.title ?? "";
+
+  // 山声:选中的那一声即响;静下来,声音就还给计时的雨与雨霁
+  useEffect(() => {
+    rainSound.setSoundscape(sound.on ? sound.kind : null);
+  }, [sound.on, sound.kind]);
+
+  // 山声的选择报给托盘,子菜单的勾跟着走
+  useEffect(() => {
+    emit("soundscape-changed", { kind: sound.kind, on: sound.on }).catch(() => {
+      /* 浏览器预览时无事件通道,静默降级 */
+    });
+  }, [sound.kind, sound.on]);
+
+  // 计时每跳一次报给声路:专注落雨、歇时雨霁(余滴、松风、随时辰的鸟 / 溪 / 虫)、阵的时刻
+  useEffect(() => {
+    rainSound.setTimer({
+      phase: timer.state.phase,
+      paused: timer.state.paused,
+      progress: timer.progress,
+      now: timer.now,
+      band: hourBand,
+      long: timer.longBreak,
+    });
+  }, [timer.state.phase, timer.state.paused, timer.progress, timer.now, hourBand, timer.longBreak]);
 
   return (
     <div
@@ -216,6 +250,8 @@ export default function App() {
               />
             ) : view === "stats" ? (
               <StatsView />
+            ) : view === "sound" ? (
+              <SoundView kind={sound.kind} on={sound.on} onPick={sound.pick} onStop={sound.stop} />
             ) : (
               <SettingsView
                 settings={settings}

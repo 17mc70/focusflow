@@ -7,7 +7,7 @@ import {
   formatClock,
   type useTimer,
 } from "./useTimer";
-import { rainIntensity } from "./rainSound";
+import { gustAt, rainIntensity } from "./rainSound";
 import { ONBOARDED_KEY } from "@/lib/settings";
 import { MountainRange, Rain } from "@/components/MountainScene";
 import { MarkChoices, type MarkHandle } from "@/components/MarkChoices";
@@ -50,7 +50,7 @@ export function TimerView({
   onRest,
   mark = null,
 }: TimerViewProps) {
-  const { state, remainingSeconds, progress, longBreak, focusChoices, actions } = timer;
+  const { state, remainingSeconds, progress, longBreak, focusChoices, actions, now } = timer;
   const idle = state.phase === "idle";
   const break_ = state.phase === "break";
   const paused = state.paused;
@@ -107,7 +107,7 @@ export function TimerView({
             ? state.phase === "focus" && !paused
               ? 1
               : 0
-            : rainIntensity(state.phase, paused, progress)
+            : rainIntensity(state.phase, paused, progress) * gustAt(now)
         }
       />
 

@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    menu::{CheckMenuItem, Menu, MenuItem},
+    menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Listener, Manager,
 };
@@ -73,6 +73,27 @@ fn save_settings(app: &tauri::AppHandle, settings: &Settings) {
 struct TrayItems {
     compact: MenuItem<tauri::Wry>,
     autostart: CheckMenuItem<tauri::Wry>,
+    /// 山声子菜单的六项:雨、松风、溪、林鸟、草虫、静(见 SOUND_ITEMS)
+    sound: Vec<CheckMenuItem<tauri::Wry>>,
+}
+
+/// 山声子菜单:与前端 src/lib/soundscape.ts 的 SOUND_CHOICES 对应,末项「静」是 none
+const SOUND_ITEMS: [(&str, &str); 6] = [
+    ("rain", "雨"),
+    ("wind", "松风"),
+    ("stream", "溪"),
+    ("birds", "林鸟"),
+    ("crickets", "草虫"),
+    ("none", "静"),
+];
+
+/// 勾住山声子菜单里的一项:key 为 "rain"… 或 "none"(静)
+fn sync_sound_tray(items: &[CheckMenuItem<tauri::Wry>], key: &str) {
+    for (i, (k, _)) in SOUND_ITEMS.iter().enumerate() {
+        if let Some(item) = items.get(i) {
+            let _ = item.set_checked(*k == key);
+        }
+    }
 }
 
 /// 托盘的勾选跟着偏好走:凡例页上改了,托盘也得说同一句话
@@ -283,7 +304,20 @@ pub fn run() {
             let autostart =
                 CheckMenuItem::with_id(app, "autostart", "开机自启", true, settings.autostart, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &toggle, &skip, &compact, &autostart, &quit])?;
+            // 山声子菜单:六项单选,勾跟着前端(山声页或托盘)的选择走
+            let sound_items: Vec<CheckMenuItem<tauri::Wry>> = SOUND_ITEMS
+                .iter()
+                .map(|(key, label)| {
+                    CheckMenuItem::with_id(app, format!("snd:{key}"), *label, true, false, None::<&str>)
+                })
+                .collect::<tauri::Result<_>>()?;
+            let sound_refs: Vec<&dyn IsMenuItem<tauri::Wry>> =
+                sound_items.iter().map(|i| i as &dyn IsMenuItem<tauri::Wry>).collect();
+            let sound_menu = Submenu::with_items(app, "山声", true, &sound_refs)?;
+            let menu = Menu::with_items(
+                app,
+                &[&show, &toggle, &skip, &compact, &sound_menu, &autostart, &quit],
+            )?;
 
             // 按偏好落实一次。开发版验完要在托盘里取消勾选,否则登录时会去拉起一个没有前端的调试版
             if let Err(e) = if settings.autostart {
@@ -297,6 +331,7 @@ pub fn run() {
             app.manage(TrayItems {
                 compact,
                 autostart: autostart.clone(),
+                sound: sound_items,
             });
             app.manage(WindowState::default());
 
@@ -321,6 +356,23 @@ pub fn run() {
                     if let Err(e) = tray.set_icon(Some(icon)) {
                         eprintln!("tray icon: {e}");
                     }
+                }
+            });
+
+            // 山声页上换了声,托盘子菜单的勾跟着走(前端在挂载与每次改动时发这个事件)
+            let handle = app.handle().clone();
+            app.listen("soundscape-changed", move |event| {
+                #[derive(Deserialize)]
+                struct Soundscape {
+                    kind: String,
+                    on: bool,
+                }
+                let Ok(s) = serde_json::from_str::<Soundscape>(event.payload()) else {
+                    return;
+                };
+                let key = if s.on { s.kind.as_str() } else { "none" };
+                if let Some(items) = handle.try_state::<TrayItems>() {
+                    sync_sound_tray(&items.sound, key);
                 }
             });
 
@@ -359,6 +411,13 @@ pub fn run() {
                             eprintln!("autostart: {e}");
                             let _ = item.set_checked(!next);
                         }
+                    }
+                    id if id.starts_with("snd:") => {
+                        // 点了一项就当选中它(菜单库已先翻过勾,这里整组重新勾齐)
+                        let key = &id["snd:".len()..];
+                        let items = app.state::<TrayItems>();
+                        sync_sound_tray(&items.sound, key);
+                        let _ = app.emit("tray-sound", key.to_string());
                     }
                     "quit" => app.exit(0),
                     _ => {}

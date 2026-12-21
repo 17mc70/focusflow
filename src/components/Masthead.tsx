@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { greeting } from "@/lib/format";
 import { useToday } from "@/lib/useToday";
 
-export type ViewId = "timer" | "tasks" | "stats" | "settings";
+export type ViewId = "timer" | "tasks" | "stats" | "sound" | "settings";
 
 interface MastheadProps {
   view: ViewId;
@@ -15,6 +15,8 @@ const ITEMS: { id: ViewId; label: string }[] = [
   { id: "timer", label: "今日" },
   { id: "tasks", label: "日课" },
   { id: "stats", label: "检历" },
+  // 山声:五行白噪音,自己挑一声听
+  { id: "sound", label: "山声" },
   // 凡例:历书里说明体例的那一页,这里放时长、歇、快捷键这些规矩
   { id: "settings", label: "凡例" },
 ];

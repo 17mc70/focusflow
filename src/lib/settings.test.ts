@@ -56,6 +56,7 @@ describe("parseSettings", () => {
       longBreakEvery: 3,
       longBreakMinutes: 25,
       vow: 6,
+      soundVolume: "heavy",
     };
     expect(parseSettings(JSON.stringify(saved))).toEqual(saved);
   });
@@ -67,6 +68,7 @@ describe("parseSettings", () => {
       longBreakEvery: "四",
       longBreakMinutes: 30,
       vow: 3,
+      soundVolume: "storm",
     };
     expect(parseSettings(JSON.stringify(saved))).toEqual({
       ...DEFAULT_SETTINGS,

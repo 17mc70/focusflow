@@ -6,7 +6,7 @@ import { sendNotification } from "@tauri-apps/plugin-notification";
 import { insertFocusSession } from "@/lib/db";
 import type { FocusSession } from "@/lib/types";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings";
-import { rainIntensity, rainSound } from "./rainSound";
+import { rainSound } from "./rainSound";
 import {
   BASE_STATE,
   elapsedOf,
@@ -300,17 +300,18 @@ export function useTimer({
       ? 0
       : Math.min(1, elapsedMs / (state.plannedSeconds * 1000));
 
-  // 听雨:雨声的疏密与画面上的雨同源,开关关着时皆静
+  // 听雨:开关与声量。雨声的疏密在 App 里按计时相位报给 rainSound.setTimer(与画面同源)
   useEffect(() => {
     rainSound.setEnabled(soundOn);
   }, [soundOn]);
   useEffect(() => {
-    rainSound.setRain(rainIntensity(state.phase, state.paused, progress));
-  }, [state.phase, state.paused, progress]);
+    rainSound.setVolume(settings.soundVolume);
+  }, [settings.soundVolume]);
 
   const actions = {
     start(taskId: number | null) {
       const n = Date.now();
+      rainSound.chime("start");
       setState((s) => ({
         ...s,
         phase: "focus",
@@ -428,6 +429,8 @@ export function useTimer({
   return {
     state,
     running,
+    /** 最近一次计时的时刻(250ms 一跳):雨势里的阵声画同读它 */
+    now,
     remainingSeconds,
     /** 已进行比例 0~1 */
     progress,

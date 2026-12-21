@@ -11,7 +11,18 @@ export interface Settings {
   longBreakMinutes: number;
   /** 今日之约:今天打算坐几炷。这里存的是上一次定的数目,每天先拿它垫上 */
   vow: number;
+  /** 声量:五行山声的总响度三档,不动雨势的走势 */
+  soundVolume: SoundVolume;
 }
+
+export const SOUND_VOLUME_CHOICES = [
+  { value: "light", label: "轻" },
+  { value: "mid", label: "中" },
+  { value: "heavy", label: "响" },
+] as const;
+export type SoundVolume = (typeof SOUND_VOLUME_CHOICES)[number]["value"];
+/** 三档只乘总响度:中就是原来的响度 */
+export const SOUND_VOLUME_MUL: Record<SoundVolume, number> = { light: 0.6, mid: 1, heavy: 1.4 };
 
 export const FOCUS_MIN = 5;
 export const FOCUS_MAX = 90;
@@ -27,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   longBreakEvery: 4,
   longBreakMinutes: 15,
   vow: 4,
+  soundVolume: "mid",
 };
 
 const STORAGE_KEY = "ff-settings";
@@ -83,6 +95,9 @@ export function parseSettings(raw: string | null): Settings {
       DEFAULT_SETTINGS.longBreakMinutes,
     ),
     vow: oneOf(d.vow, VOW_CHOICES, DEFAULT_SETTINGS.vow),
+    soundVolume: SOUND_VOLUME_CHOICES.some((c) => c.value === d.soundVolume)
+      ? (d.soundVolume as SoundVolume)
+      : DEFAULT_SETTINGS.soundVolume,
   };
 }
 

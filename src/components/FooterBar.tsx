@@ -18,7 +18,7 @@ interface FooterBarProps {
   onVow: (vow: number) => void;
   theme: ThemeId;
   onThemeChange: (theme: ThemeId) => void;
-  /** 听雨开关;开着时字上带朱圈 */
+  /** 闻声总开关(所有声音);开着时字上带朱圈 */
   soundOn: boolean;
   onToggleSound: () => void;
   /** 收成置顶小窗 */
@@ -36,7 +36,7 @@ const ZHENG_STROKES = [
 
 /**
  * 页脚:同一张纸的地头。记功一句(今日之约、已课几炷、计时长),正字记数,写满一个便朱框圈住,
- * 坐满今日之约落一枚「日课功成」;右侧是听雨、收窗与三种设色
+ * 坐满今日之约落一枚「日课功成」;右侧是闻声、收窗与三种设色
  */
 export function FooterBar({
   today,
@@ -187,11 +187,11 @@ export function FooterBar({
       <div className="themes">
         <button
           onClick={onToggleSound}
-          title={soundOn ? "听雨：正在落雨，点一下静音" : "听雨：起课落雨，段毕一声磬"}
+          title={soundOn ? "闻声：开着，点一下静音" : "闻声：关了，点一下出声"}
           aria-pressed={soundOn}
           className={cn("theme", soundOn && "is-active")}
         >
-          听雨
+          闻声
           {soundOn && <InkRing />}
         </button>
         <button onClick={onCompact} title="收成置顶小窗" className="theme">

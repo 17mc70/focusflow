@@ -9,6 +9,7 @@ import {
   LONG_BREAK_CHOICES,
   LONG_BREAK_EVERY_CHOICES,
   VOW_CHOICES,
+  SOUND_VOLUME_CHOICES,
   parseFocusChoice,
   sortedFocus,
   type Settings,
@@ -276,13 +277,21 @@ export function SettingsView({
           )}
         </Row>
 
-        <Row title="听雨" note="起课落雨，功成一声磬">
+        <Row title="闻声" note="所有声音的总开关：雨、山声、歇时声、引磬与磬">
           <Choices
             options={ON_OFF}
             value={soundOn}
             onPick={(on) => {
               if (on !== soundOn) onToggleSound();
             }}
+          />
+        </Row>
+
+        <Row title="声量" note="五行山声的总响度 · 不动雨势的疏密">
+          <Choices
+            options={SOUND_VOLUME_CHOICES}
+            value={settings.soundVolume}
+            onPick={(soundVolume) => onChange({ soundVolume })}
           />
         </Row>
 
