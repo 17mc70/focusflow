@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SHORTCUT, shortcutLabel, shortcutOf, type KeyLike } from "./hotkey";
+import { DEFAULT_SHORTCUT, commonShortcutOf, shortcutLabel, shortcutOf, type KeyLike } from "./hotkey";
 
 const key = (code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
   code,
@@ -51,5 +51,22 @@ describe("shortcutLabel", () => {
     expect(shortcutLabel("Ctrl+Shift+Digit3")).toBe("Ctrl + Shift + 3");
     expect(shortcutLabel("Alt+ArrowUp")).toBe("Alt + ↑");
     expect(shortcutLabel("Ctrl+Minus")).toBe("Ctrl + -");
+  });
+});
+
+describe("commonShortcutOf", () => {
+  it("拦下劫持日常操作的组合", () => {
+    expect(commonShortcutOf("Ctrl+KeyC")).toBe("复制");
+    expect(commonShortcutOf("Ctrl+KeyV")).toBe("粘贴");
+    expect(commonShortcutOf("Ctrl+KeyA")).toBe("全选");
+    expect(commonShortcutOf("Alt+F4")).toBe("关闭窗口");
+  });
+
+  it("带 Alt / Super / Shift 的与默认组合都放行", () => {
+    expect(commonShortcutOf("Ctrl+Alt+KeyC")).toBeNull();
+    expect(commonShortcutOf("Ctrl+Shift+KeyV")).toBeNull();
+    expect(commonShortcutOf("Ctrl+Alt+Space")).toBeNull();
+    expect(commonShortcutOf("Super+KeyD")).toBeNull();
+    expect(commonShortcutOf("Ctrl+Alt+KeyK")).toBeNull();
   });
 });

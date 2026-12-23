@@ -6,9 +6,11 @@ import { sendNotification } from "@tauri-apps/plugin-notification";
 import { insertFocusSession } from "@/lib/db";
 import type { FocusSession } from "@/lib/types";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings";
+import { reportPersistError } from "@/lib/notice";
 import { rainSound } from "./rainSound";
 import {
   BASE_STATE,
+  abandonedSeconds,
   elapsedOf,
   isLongBreak,
   isLongBreakSegment,
@@ -55,7 +57,8 @@ function persistSession(
   void insertFocusSession(session)
     .then(() => onPersisted?.())
     .catch(() => {
-      /* 数据库不可用(如浏览器预览)时丢弃,状态机照常 */
+      /* 状态机照常推进;只留一句轻声提示,不挡换相 */
+      reportPersistError("这一笔没能记入日课簿");
     });
 }
 
@@ -81,6 +84,16 @@ export function useTimer({
 }: UseTimerOptions = {}) {
   const [restored] = useState(loadState);
   const [state, setState] = useState<TimerState>(restored.state);
+  /**
+   * 最新状态同步记一份:托盘事件与 250ms 探针会在两次渲染之间跑,
+   * 不能拿旧闭包里的 state 去结算已经换过的段
+   */
+  const stateRef = useRef(state);
+  const update = useCallback((updater: (s: TimerState) => TimerState) => {
+    const next = updater(stateRef.current);
+    stateRef.current = next;
+    setState(next);
+  }, []);
   const [now, setNow] = useState(() => Date.now());
   const [celebrateKey, setCelebrateKey] = useState(0);
   /** 已结算过的段标识(相 + 起点),防止同一段被连续 tick 重复入库 */
@@ -112,15 +125,17 @@ export function useTimer({
   useEffect(() => {
     if (state.phase !== "idle" || settings.focus.includes(state.focusMinutes)) return;
     const middle = settings.focus[1];
-    setState((s) =>
+    update((s) =>
       s.phase === "idle" && !settings.focus.includes(s.focusMinutes)
         ? { ...s, focusMinutes: middle, plannedSeconds: middle * 60 }
         : s,
     );
-  }, [settings.focus, state.phase, state.focusMinutes]);
+  }, [settings.focus, state.phase, state.focusMinutes, update]);
 
   const completeSegment = useCallback(
     (s: TimerState) => {
+      // 探针拿的是上一次渲染的 state:若期间已经换相/改过,这一段不该再被结算
+      if (stateRef.current !== s) return;
       const key = `${s.phase}@${s.startAt}`;
       if (completedRef.current === key) return;
       completedRef.current = key;
@@ -153,54 +168,86 @@ export function useTimer({
         rainSound.chime("gong");
         notify("一炷功成", long ? "宜起身长歇" : "宜小憩片刻");
         setCelebrateKey((k) => k + 1);
-        setState({
-          ...s,
+        update((cur) => ({
+          ...cur,
           phase: "break",
           paused: false,
+          longBreak: long,
           plannedSeconds: (long ? longBreakMinutes : breakMinutes) * 60,
           startAt: nowMs,
           pausedAccum: 0,
           pausedAt: null,
           sessionStartAt: null,
-        });
+        }));
       } else if (s.phase === "break") {
+        const { autoNext, focus } = settingsRef.current;
+        // 歇着期间凡例改了三档,原来的时长可能已经不在其中:落到新的居中一档
+        const nextMinutes = focus.includes(s.focusMinutes) ? s.focusMinutes : focus[1];
         rainSound.chime("rest");
         notify(
           isLongBreakSegment(s, settingsRef.current.longBreakMinutes) ? "长歇毕" : "小憩毕",
-          "宜再课一炷",
+          autoNext ? "已接下一炷" : "宜再课一炷",
         );
-        setState({
-          ...s,
-          phase: "idle",
-          paused: false,
-          plannedSeconds: s.focusMinutes * 60,
-          startAt: null,
-          pausedAccum: 0,
-          pausedAt: null,
-          sessionStartAt: null,
-        });
+        if (autoNext) {
+          update((cur) => ({
+            ...cur,
+            phase: "focus",
+            paused: false,
+            longBreak: false,
+            focusMinutes: nextMinutes,
+            plannedSeconds: nextMinutes * 60,
+            startAt: nowMs,
+            pausedAccum: 0,
+            pausedAt: null,
+            sessionStartAt: nowMs,
+          }));
+        } else {
+          update((cur) => ({
+            ...cur,
+            phase: "idle",
+            paused: false,
+            longBreak: false,
+            focusMinutes: nextMinutes,
+            plannedSeconds: nextMinutes * 60,
+            startAt: null,
+            pausedAccum: 0,
+            pausedAt: null,
+            sessionStartAt: null,
+          }));
+        }
       }
 
       persistSession(payload, s.phase === "focus" ? onFocusComplete : undefined);
       if (s.phase === "focus") recordedRef.current?.(payload);
     },
-    [onFocusComplete],
+    [onFocusComplete, update],
   );
 
+  const completeRef = useRef(completeSegment);
+  completeRef.current = completeSegment;
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => {
+    let lastSec: number | null = null;
+    const tick = () => {
       const n = Date.now();
-      setNow(n);
-      if (
-        state.startAt != null &&
-        elapsedOf(state, n) >= state.plannedSeconds * 1000
-      ) {
-        completeSegment(state);
+      if (state.startAt == null) return;
+      const remainingMs = state.plannedSeconds * 1000 - elapsedOf(state, n);
+      if (remainingMs <= 0) {
+        setNow(n);
+        completeRef.current(state);
+        return;
       }
-    }, 250);
+      // 画面每秒只重画一次;段末由 250ms 的轻探针及时结算
+      const sec = Math.ceil(remainingMs / 1000);
+      if (sec !== lastSec) {
+        lastSec = sec;
+        setNow(n);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [running, state, completeSegment]);
+  }, [running, state]);
 
   // 窗口标题与托盘提示实时显示剩余时间,最小化后也能一眼看到
   const lastTitleRef = useRef("");
@@ -210,8 +257,9 @@ export function useTimer({
       const remaining = Math.ceil(
         (state.plannedSeconds * 1000 - elapsedOf(state, now)) / 1000,
       );
-      const label =
-        state.phase === "focus"
+      const label = state.paused
+        ? "小歇"
+        : state.phase === "focus"
           ? "专注"
           : isLongBreakSegment(state, settings.longBreakMinutes)
             ? "长歇"
@@ -248,9 +296,14 @@ export function useTimer({
     });
   }, [focusing]);
 
+  // 相位也说给 Rust:托盘的「截课」只在专注里叫截课,歇着时改叫「歇罢」,闲置时置灰
+  useEffect(() => {
+    emit("timer-phase", state.phase).catch(() => {
+      /* 浏览器预览时无事件通道,静默降级 */
+    });
+  }, [state.phase]);
+
   // 托盘菜单:窗口藏着时也能暂停/继续、弃课
-  const stateRef = useRef(state);
-  stateRef.current = state;
   /** 事件回调里取最新的 actions,避免闭包拿到首帧的旧函数 */
   const actionsRef = useRef<{
     togglePause: () => void;
@@ -311,11 +364,13 @@ export function useTimer({
   const actions = {
     start(taskId: number | null) {
       const n = Date.now();
+      setNow(n);
       rainSound.chime("start");
-      setState((s) => ({
+      update((s) => ({
         ...s,
         phase: "focus",
         paused: false,
+        longBreak: false,
         plannedSeconds: s.focusMinutes * 60,
         startAt: n,
         pausedAccum: 0,
@@ -325,14 +380,16 @@ export function useTimer({
       }));
     },
     pause() {
-      setState((s) =>
+      setNow(Date.now());
+      update((s) =>
         !s.paused && s.phase !== "idle"
           ? { ...s, paused: true, pausedAt: Date.now() }
           : s,
       );
     },
     resume() {
-      setState((s) => {
+      setNow(Date.now());
+      update((s) => {
         if (!s.paused || s.pausedAt == null) return s;
         return {
           ...s,
@@ -344,7 +401,8 @@ export function useTimer({
     },
     /** 暂停与继续合一,供快捷键与托盘使用 */
     togglePause() {
-      setState((s) => {
+      setNow(Date.now());
+      update((s) => {
         if (s.phase === "idle") return s;
         if (s.paused) {
           if (s.pausedAt == null) return s;
@@ -359,10 +417,12 @@ export function useTimer({
       });
     },
     reset() {
-      setState((s) => ({
+      setNow(Date.now());
+      update((s) => ({
         ...s,
         phase: "idle",
         paused: false,
+        longBreak: false,
         plannedSeconds: s.focusMinutes * 60,
         startAt: null,
         pausedAccum: 0,
@@ -371,11 +431,12 @@ export function useTimer({
       }));
     },
     skip() {
-      const s = state;
+      const s = stateRef.current;
       const n = Date.now();
+      setNow(n);
       if (s.phase === "focus") {
-        const elapsedSec = Math.round(elapsedOf(s, n) / 1000);
-        if (elapsedSec >= 60) {
+        const elapsedSec = abandonedSeconds(elapsedOf(s, n));
+        if (elapsedSec != null) {
           const recorded = {
             task_id: s.taskId,
             mode: "focus" as const,
@@ -389,38 +450,44 @@ export function useTimer({
           recordedRef.current?.(recorded);
         }
         notify("已截课", "此课未竟 · 先歇一歇");
-        setState({
-          ...s,
+        update((cur) => ({
+          ...cur,
           phase: "break",
           paused: false,
+          longBreak: false,
           plannedSeconds: settingsRef.current.breakMinutes * 60,
           startAt: n,
           pausedAccum: 0,
           pausedAt: null,
           sessionStartAt: null,
-        });
+        }));
       } else if (s.phase === "break") {
-        setState({
-          ...s,
+        update((cur) => ({
+          ...cur,
           phase: "idle",
           paused: false,
-          plannedSeconds: s.focusMinutes * 60,
+          longBreak: false,
+          plannedSeconds: cur.focusMinutes * 60,
           startAt: null,
           pausedAccum: 0,
           pausedAt: null,
           sessionStartAt: null,
-        });
+        }));
       }
     },
     setFocusMinutes(minutes: number) {
-      setState((s) =>
+      update((s) =>
         s.phase === "idle"
           ? { ...s, focusMinutes: minutes, plannedSeconds: minutes * 60 }
           : s,
       );
     },
     setTaskId(taskId: number | null) {
-      setState((s) => (s.phase === "idle" ? { ...s, taskId } : s));
+      update((s) => (s.phase === "idle" ? { ...s, taskId } : s));
+    },
+    /** 当前绑定的日课被勾竟或删去:立即解绑为自在课,不论相位 */
+    unbindTask(taskId: number) {
+      update((s) => (s.taskId === taskId ? { ...s, taskId: null } : s));
     },
   };
 

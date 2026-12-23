@@ -118,6 +118,8 @@ class RainSound {
   private soundscape: SoundKind | null = null;
   private breakSince = 0;
   private dripTimer: ReturnType<typeof setInterval> | null = null;
+  /** 上次撒单滴的时刻:setTimer 实际每秒才报一次,按真实间隔算雨点才不稀 */
+  private lastDropAt = 0;
 
   /** 此刻要不要出声:山声开着、歇着、或专注落雨中 */
   private needsContext(): boolean {
@@ -170,7 +172,12 @@ class RainSound {
     // 专注里的单滴:计时落雨,或山声选了雨,都撒在雨的总线上
     const lv = this.rainLevel();
     if (this.enabled && this.master && t.phase === "focus" && lv > 0) {
-      this.drops(0.3 + 2.4 * lv, 0.25, this.master, lv);
+      const nowMs = Date.now();
+      const dt = this.lastDropAt ? Math.min(0.5, (nowMs - this.lastDropAt) / 1000) : 0.25;
+      this.lastDropAt = nowMs;
+      this.drops(0.3 + 2.4 * lv, dt, this.master, lv);
+    } else {
+      this.lastDropAt = 0;
     }
     // 歇时雨霁的余滴:只在山声关着时
     if (this.enabled && this.soundscape == null && t.phase === "break") this.startDripTimer();
@@ -194,7 +201,7 @@ class RainSound {
     const { base, gain, decay, partials } = CHIMES[kind];
     const t = ctx.currentTime + 0.02;
     const out = ctx.createGain();
-    out.gain.value = gain;
+    out.gain.value = gain * SOUND_VOLUME_MUL[this.volume];
     out.connect(ctx.destination);
     partials.forEach((ratio, i) => {
       const osc = ctx.createOscillator();

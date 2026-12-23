@@ -13,6 +13,8 @@ export interface Settings {
   vow: number;
   /** 声量:五行山声的总响度三档,不动雨势的走势 */
   soundVolume: SoundVolume;
+  /** 歇完自动接课:小憩与长歇走完直接起下一炷,默认关 */
+  autoNext: boolean;
 }
 
 export const SOUND_VOLUME_CHOICES = [
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   longBreakMinutes: 15,
   vow: 4,
   soundVolume: "mid",
+  autoNext: false,
 };
 
 const STORAGE_KEY = "ff-settings";
@@ -98,6 +101,7 @@ export function parseSettings(raw: string | null): Settings {
     soundVolume: SOUND_VOLUME_CHOICES.some((c) => c.value === d.soundVolume)
       ? (d.soundVolume as SoundVolume)
       : DEFAULT_SETTINGS.soundVolume,
+    autoNext: typeof d.autoNext === "boolean" ? d.autoNext : DEFAULT_SETTINGS.autoNext,
   };
 }
 

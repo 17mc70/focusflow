@@ -5,17 +5,18 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex,
     },
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Emitter, Listener, Manager,
+    Emitter, Listener, Manager, PhysicalPosition, PhysicalSize,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use tauri_plugin_sql::{Migration, MigrationKind};
+use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 
 /// 窗口两种形态:整幅(960×680,最小 720×560)与收成的一条小窗(320×88,置顶无框)
 const EXPANDED: (f64, f64) = (960.0, 680.0);
@@ -26,6 +27,19 @@ const COMPACT: (f64, f64) = (320.0, 88.0);
 /// 只是默认值:凡例页上可改,改了的落在 settings.json
 const TOGGLE_SHORTCUT: &str = "Ctrl+Alt+Space";
 
+/// 窗口偏好:整幅的位置与内尺寸、是否收窗、小窗的位置。记在 settings.json 里,重启可复原
+#[derive(Serialize, Deserialize, Default)]
+struct WindowPrefs {
+    x: Option<i32>,
+    y: Option<i32>,
+    w: Option<u32>,
+    h: Option<u32>,
+    #[serde(default)]
+    compact: bool,
+    cx: Option<i32>,
+    cy: Option<i32>,
+}
+
 /// 落在 app_config_dir 的少量偏好。开机自启与全局快捷键必须放在 Rust 侧:
 /// 一启动就要用,托盘菜单也要读写
 #[derive(Serialize, Deserialize)]
@@ -34,6 +48,9 @@ struct Settings {
     /// 全局快捷键(global-hotkey 的写法)。旧文件里没有这一项,取默认
     #[serde(default = "default_shortcut")]
     shortcut: String,
+    /// 旧文件里没有这一项,取默认
+    #[serde(default)]
+    window: WindowPrefs,
 }
 
 fn default_shortcut() -> String {
@@ -45,6 +62,7 @@ impl Default for Settings {
         Self {
             autostart: true,
             shortcut: default_shortcut(),
+            window: WindowPrefs::default(),
         }
     }
 }
@@ -69,9 +87,17 @@ fn save_settings(app: &tauri::AppHandle, settings: &Settings) {
     }
 }
 
+fn mutate_settings(app: &tauri::AppHandle, f: impl FnOnce(&mut Settings)) {
+    let mut s = load_settings(app);
+    f(&mut s);
+    save_settings(app, &s);
+}
+
 /// 托盘菜单项的句柄:切换之后要改文字与勾选
 struct TrayItems {
     compact: MenuItem<tauri::Wry>,
+    /// 专注里叫「截课」,歇着叫「歇罢」,闲置置灰
+    skip: MenuItem<tauri::Wry>,
     autostart: CheckMenuItem<tauri::Wry>,
     /// 山声子菜单的六项:雨、松风、溪、林鸟、草虫、静(见 SOUND_ITEMS)
     sound: Vec<CheckMenuItem<tauri::Wry>>,
@@ -155,46 +181,281 @@ fn set_shortcut(app: tauri::AppHandle, shortcut: String) -> Result<Settings, Str
 }
 
 /// 是否收成了小窗;收起之前窗口在哪、多大,展开时还回去
-#[derive(Default)]
 struct WindowState {
     compact: AtomicBool,
-    saved: Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>>,
+    shown: AtomicBool,
+    /// 正在恢复尺寸/位置:这期间窗口事件不许把中间态写进偏好
+    restoring: AtomicBool,
+    saved: Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>>,
+    last_save: Mutex<Option<Instant>>,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            compact: AtomicBool::new(false),
+            shown: AtomicBool::new(true),
+            restoring: AtomicBool::new(false),
+            saved: Mutex::new(None),
+            last_save: Mutex::new(None),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ShellState {
+    shown: bool,
+    compact: bool,
+}
+
+#[tauri::command]
+fn get_shell_state(app: tauri::AppHandle) -> ShellState {
+    let s = app.state::<WindowState>();
+    ShellState {
+        shown: s.shown.load(Ordering::SeqCst),
+        compact: s.compact.load(Ordering::SeqCst),
+    }
+}
+
+/// 抄录的文件读写:路径由前端的文件对话框选好,这里只管落盘与读回
+#[tauri::command]
+fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    fs::write(path, contents).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn read_text_file(path: String) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+/// 抄录导回的三张表(形状已由前端 parseBackup 校验过)
+#[derive(Deserialize)]
+struct BackupTask {
+    id: i64,
+    title: String,
+    status: String,
+    created_at: String,
+    completed_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BackupSession {
+    id: i64,
+    task_id: Option<i64>,
+    mode: String,
+    started_at: String,
+    ended_at: String,
+    planned_seconds: i64,
+    actual_seconds: i64,
+    status: String,
+    mark: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BackupDayRecord {
+    day: String,
+    vow: Option<i64>,
+    rest: i64,
+}
+
+#[derive(Deserialize)]
+struct BackupTables {
+    tasks: Vec<BackupTask>,
+    #[serde(rename = "focusSessions")]
+    focus_sessions: Vec<BackupSession>,
+    #[serde(rename = "dayRecords")]
+    day_records: Vec<BackupDayRecord>,
+}
+
+/// 整份抄录替换:删三张表再逐行写回,全程一个事务。中途哪一行失败都回滚,不留半截库
+#[tauri::command]
+async fn replace_backup(app: tauri::AppHandle, tables: BackupTables) -> Result<(), String> {
+    let instances = app.state::<DbInstances>();
+    let guard = instances.0.read().await;
+    let Some(DbPool::Sqlite(pool)) = guard.get("sqlite:app.db") else {
+        return Err("数据库尚未就绪".to_string());
+    };
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    for sql in [
+        "DELETE FROM focus_sessions",
+        "DELETE FROM tasks",
+        "DELETE FROM day_records",
+    ] {
+        sqlx::query(sql)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    for t in &tables.tasks {
+        sqlx::query(
+            "INSERT INTO tasks (id, title, status, created_at, completed_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(t.id)
+        .bind(&t.title)
+        .bind(&t.status)
+        .bind(&t.created_at)
+        .bind(&t.completed_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    for s in &tables.focus_sessions {
+        sqlx::query(
+            "INSERT INTO focus_sessions
+               (id, task_id, mode, started_at, ended_at, planned_seconds, actual_seconds, status, mark)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(s.id)
+        .bind(s.task_id)
+        .bind(&s.mode)
+        .bind(&s.started_at)
+        .bind(&s.ended_at)
+        .bind(s.planned_seconds)
+        .bind(s.actual_seconds)
+        .bind(&s.status)
+        .bind(&s.mark)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    for r in &tables.day_records {
+        sqlx::query("INSERT INTO day_records (day, vow, rest) VALUES (?, ?, ?)")
+            .bind(&r.day)
+            .bind(r.vow)
+            .bind(r.rest)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 把窗口现在的位置与尺寸记进 settings.json。收窗时只记小窗的位置
+fn save_geometry_now(app: &tauri::AppHandle) {
+    let state = app.state::<WindowState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    let Ok(pos) = w.outer_position() else {
+        return;
+    };
+    let Ok(size) = w.inner_size() else {
+        return;
+    };
+    let compact = state.compact.load(Ordering::SeqCst);
+    // 收窗 / 展开切换时窗口事件会迟到:整幅态下小于最小尺寸的中间态不记
+    if !compact {
+        let scale = w.scale_factor().unwrap_or(1.0);
+        let logical_w = size.width as f64 / scale;
+        let logical_h = size.height as f64 / scale;
+        if logical_w < EXPANDED_MIN.0 - 1.0 || logical_h < EXPANDED_MIN.1 - 1.0 {
+            return;
+        }
+    }
+    mutate_settings(app, |s| {
+        if compact {
+            s.window.cx = Some(pos.x);
+            s.window.cy = Some(pos.y);
+            s.window.compact = true;
+        } else {
+            s.window.x = Some(pos.x);
+            s.window.y = Some(pos.y);
+            s.window.w = Some(size.width);
+            s.window.h = Some(size.height);
+            s.window.compact = false;
+        }
+    });
+}
+
+/// 拖动与缩放会连发很多事件:300ms 内最多写一次
+fn save_geometry_throttled(app: &tauri::AppHandle) {
+    let state = app.state::<WindowState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return;
+    }
+    let now = Instant::now();
+    {
+        let mut last = state.last_save.lock().unwrap();
+        if let Some(prev) = *last {
+            if now.duration_since(prev) < Duration::from_millis(300) {
+                return;
+            }
+        }
+        *last = Some(now);
+    }
+    save_geometry_now(app);
 }
 
 fn set_compact(app: &tauri::AppHandle, compact: bool) -> tauri::Result<()> {
-    use tauri::{LogicalSize, Size};
+    use tauri::{LogicalSize, Position, Size};
     let Some(w) = app.get_webview_window("main") else {
         return Ok(());
     };
     let state = app.state::<WindowState>();
-    if compact {
+    let was_compact = state.compact.load(Ordering::SeqCst);
+    if compact && !was_compact {
         // 记内尺寸:set_size 设的是内尺寸,拿含边框的外尺寸去还原会大出一圈
-        *state.saved.lock().unwrap() = Some((w.outer_position()?, w.inner_size()?));
-        // 先放开最小尺寸,否则窗口收不到 320×88
-        w.set_min_size(Some(Size::Logical(LogicalSize::new(COMPACT.0, COMPACT.1))))?;
-        w.set_decorations(false)?;
-        w.set_resizable(false)?;
-        w.set_always_on_top(true)?;
-        w.set_skip_taskbar(true)?;
-        w.set_size(Size::Logical(LogicalSize::new(COMPACT.0, COMPACT.1)))?;
-    } else {
-        w.set_always_on_top(false)?;
-        w.set_skip_taskbar(false)?;
-        w.set_decorations(true)?;
-        w.set_min_size(Some(Size::Logical(LogicalSize::new(
-            EXPANDED_MIN.0,
-            EXPANDED_MIN.1,
-        ))))?;
-        w.set_resizable(true)?;
-        match *state.saved.lock().unwrap() {
-            Some((pos, size)) => {
-                w.set_size(Size::Physical(size))?;
-                w.set_position(tauri::Position::Physical(pos))?;
-            }
-            None => w.set_size(Size::Logical(LogicalSize::new(EXPANDED.0, EXPANDED.1)))?,
-        }
+        let pos = w.outer_position()?;
+        let size = w.inner_size()?;
+        *state.saved.lock().unwrap() = Some((pos, size));
+        // 整幅的位置尺寸与小窗的位置一起落进偏好;compact 立即为真
+        mutate_settings(app, |s| {
+            s.window.x = Some(pos.x);
+            s.window.y = Some(pos.y);
+            s.window.w = Some(size.width);
+            s.window.h = Some(size.height);
+            s.window.compact = true;
+            s.window.cx = Some(pos.x);
+            s.window.cy = Some(pos.y);
+        });
     }
+    state.restoring.store(true, Ordering::SeqCst);
     state.compact.store(compact, Ordering::SeqCst);
+    let result = (|| -> tauri::Result<()> {
+        if compact {
+            // 先放开最小尺寸,否则窗口收不到 320×88
+            w.set_min_size(Some(Size::Logical(LogicalSize::new(COMPACT.0, COMPACT.1))))?;
+            w.set_decorations(false)?;
+            w.set_resizable(false)?;
+            w.set_always_on_top(true)?;
+            w.set_skip_taskbar(true)?;
+            w.set_size(Size::Logical(LogicalSize::new(COMPACT.0, COMPACT.1)))?;
+        } else {
+            w.set_always_on_top(false)?;
+            w.set_skip_taskbar(false)?;
+            w.set_decorations(true)?;
+            w.set_min_size(Some(Size::Logical(LogicalSize::new(
+                EXPANDED_MIN.0,
+                EXPANDED_MIN.1,
+            ))))?;
+            w.set_resizable(true)?;
+            let saved = *state.saved.lock().unwrap();
+            if let Some((pos, size)) = saved {
+                w.set_size(Size::Physical(size))?;
+                w.set_position(Position::Physical(pos))?;
+            } else {
+                let s = load_settings(app);
+                if let (Some(ww), Some(hh)) = (s.window.w, s.window.h) {
+                    w.set_size(Size::Physical(PhysicalSize::new(ww, hh)))?;
+                }
+                if let (Some(x), Some(y)) = (s.window.x, s.window.y) {
+                    if on_some_monitor(app, x, y) {
+                        w.set_position(Position::Physical(PhysicalPosition::new(x, y)))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    })();
+    state.restoring.store(false, Ordering::SeqCst);
+    result?;
+    if !compact {
+        mutate_settings(app, |s| s.window.compact = false);
+    }
     app.state::<TrayItems>()
         .compact
         .set_text(if compact { "展开窗口" } else { "收成小窗" })?;
@@ -207,12 +468,30 @@ fn set_shown(app: &tauri::AppHandle, shown: bool) -> tauri::Result<()> {
     let Some(w) = app.get_webview_window("main") else {
         return Ok(());
     };
+    app.state::<WindowState>()
+        .shown
+        .store(shown, Ordering::SeqCst);
     if shown {
         w.show()?;
+        // show() 不保证把最小化的窗口拉回来;托盘左键/「显示」都要能见着它
+        let _ = w.unminimize();
     } else {
         w.hide()?;
     }
     app.emit("shown-changed", shown)
+}
+
+/// 记下的位置是否还落在眼下某块屏幕上(拔掉副屏/换分辨率后别把窗口放到屏外)
+fn on_some_monitor(app: &tauri::AppHandle, x: i32, y: i32) -> bool {
+    app.available_monitors()
+        .map(|monitors| {
+            monitors.iter().any(|m| {
+                let p = m.position();
+                let s = m.size();
+                x >= p.x && x < p.x + s.width as i32 && y >= p.y && y < p.y + s.height as i32
+            })
+        })
+        .unwrap_or(true)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -266,7 +545,13 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::Builder::new().app_name("FocusFlow").build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("FocusFlow")
+                .args(["--autostart"])
+                .build(),
+        )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -285,7 +570,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             set_autostart,
-            set_shortcut
+            set_shortcut,
+            get_shell_state,
+            write_text_file,
+            read_text_file,
+            replace_backup
         ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "显示坐香历", true, None::<&str>)?;
@@ -330,6 +619,7 @@ pub fn run() {
 
             app.manage(TrayItems {
                 compact,
+                skip,
                 autostart: autostart.clone(),
                 sound: sound_items,
             });
@@ -356,6 +646,18 @@ pub fn run() {
                     if let Err(e) = tray.set_icon(Some(icon)) {
                         eprintln!("tray icon: {e}");
                     }
+                }
+            });
+
+            // 相位跟着计时换:托盘的「截课」只在专注里那么叫,歇着改叫「歇罢」,闲置置灰
+            let handle = app.handle().clone();
+            app.listen("timer-phase", move |event| {
+                let phase = serde_json::from_str::<String>(event.payload()).unwrap_or_default();
+                if let Some(items) = handle.try_state::<TrayItems>() {
+                    let _ = items
+                        .skip
+                        .set_text(if phase == "break" { "歇罢" } else { "截课" });
+                    let _ = items.skip.set_enabled(phase != "idle");
                 }
             });
 
@@ -419,7 +721,10 @@ pub fn run() {
                         sync_sound_tray(&items.sound, key);
                         let _ = app.emit("tray-sound", key.to_string());
                     }
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        save_geometry_now(app);
+                        app.exit(0);
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -438,15 +743,69 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            // 恢复上次的窗口形态与位置;开机自启那次静默藏在托盘
+            let launched_by_autostart = std::env::args().any(|a| a == "--autostart");
+            let prefs = load_settings(app.handle()).window;
+            if let Some(w) = app.get_webview_window("main") {
+                use tauri::{LogicalSize, Position, Size};
+                let state = app.state::<WindowState>();
+                state.restoring.store(true, Ordering::SeqCst);
+                if prefs.compact {
+                    state.compact.store(true, Ordering::SeqCst);
+                    let _ = w.set_min_size(Some(Size::Logical(LogicalSize::new(COMPACT.0, COMPACT.1))));
+                    let _ = w.set_decorations(false);
+                    let _ = w.set_resizable(false);
+                    let _ = w.set_always_on_top(true);
+                    let _ = w.set_skip_taskbar(true);
+                    let _ = w.set_size(Size::Logical(LogicalSize::new(COMPACT.0, COMPACT.1)));
+                    if let (Some(x), Some(y)) = (prefs.cx.or(prefs.x), prefs.cy.or(prefs.y)) {
+                        if on_some_monitor(app.handle(), x, y) {
+                            let _ = w.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+                        }
+                    }
+                    app.state::<TrayItems>().compact.set_text("展开窗口")?;
+                } else {
+                    if let (Some(ww), Some(hh)) = (prefs.w, prefs.h) {
+                        let _ = w.set_size(Size::Physical(PhysicalSize::new(ww, hh)));
+                    } else {
+                        let _ = w.set_size(Size::Logical(LogicalSize::new(EXPANDED.0, EXPANDED.1)));
+                    }
+                    if let (Some(x), Some(y)) = (prefs.x, prefs.y) {
+                        if on_some_monitor(app.handle(), x, y) {
+                            let _ = w.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+                        }
+                    }
+                }
+                state.restoring.store(false, Ordering::SeqCst);
+                if launched_by_autostart {
+                    let _ = w.hide();
+                    state.shown.store(false, Ordering::SeqCst);
+                } else {
+                    let _ = w.show();
+                    state.shown.store(true, Ordering::SeqCst);
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
             // 点关闭按钮时隐藏到托盘而不是退出,计时继续;退出走托盘菜单
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                save_geometry_now(window.app_handle());
                 if let Err(e) = set_shown(window.app_handle(), false) {
                     eprintln!("hide: {e}");
                 }
                 api.prevent_close();
+            }
+            // 挪动或缩放窗口时记下位置尺寸(节流);失焦时补记最后一次
+            match event {
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                    save_geometry_throttled(window.app_handle());
+                }
+                tauri::WindowEvent::Focused(false) => {
+                    save_geometry_now(window.app_handle());
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

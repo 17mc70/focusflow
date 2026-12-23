@@ -1,3 +1,4 @@
+import { cnNum } from "./format";
 import type { SessionMark } from "./types";
 
 /* 功课的规矩:一炷一笔与「不断」怎么数。纯逻辑,不碰 React 与 Tauri */
@@ -48,6 +49,30 @@ const BANDS = [
 export const MIN_MARKS = 5;
 /** 每档至少这么多笔才参与比较 */
 export const MIN_BAND_MARKS = 3;
+
+export interface MarkTally {
+  /** 今日功成的炷数(「炷」只数功成) */
+  total: number;
+  /** 今日坐过的段数(功成 + 截课),决定「已记」的分母 */
+  counted: number;
+  marked: number;
+  settled: number;
+  scattered: number;
+  drowsy: number;
+}
+
+/** 今日小计:一炷一笔落过才说话;没记过的类目省去,全记了省去「已记」 */
+export function tallyLabel(t: MarkTally): string | null {
+  if (t.counted <= 0 || t.marked <= 0) return null;
+  const parts = [`今日${cnNum(t.total)}炷`];
+  if (t.marked < t.counted) parts.push(`已记${cnNum(t.marked)}笔`);
+  const cats: string[] = [];
+  if (t.settled > 0) cats.push(`定${cnNum(t.settled)}`);
+  if (t.scattered > 0) cats.push(`散${cnNum(t.scattered)}`);
+  if (t.drowsy > 0) cats.push(`昏${cnNum(t.drowsy)}`);
+  if (cats.length > 0) parts.push(cats.join(" "));
+  return parts.join(" · ");
+}
 
 /**
  * 最定的时辰:取定率最高的一档,并列取先。

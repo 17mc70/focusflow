@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { cnNum, formatDuration } from "@/lib/format";
 import { VOW_CHOICES } from "@/lib/settings";
 import { THEMES, type ThemeId } from "@/lib/useTheme";
 import { InkRing } from "@/components/InkRing";
+import { SoundView } from "@/features/sound/SoundView";
+import type { SoundKind } from "@/lib/soundscape";
+import { usePresence } from "@/lib/usePresence";
 
 interface FooterBarProps {
   today: { tomatoes: number; seconds: number };
@@ -21,6 +24,11 @@ interface FooterBarProps {
   /** 闻声总开关(所有声音);开着时字上带朱圈 */
   soundOn: boolean;
   onToggleSound: () => void;
+  /** 山声:当前选中的一声与响没响;页脚随手换,专注中也能换 */
+  soundKind: SoundKind;
+  soundscapeOn: boolean;
+  onPickSound: (kind: SoundKind) => void;
+  onStopSound: () => void;
   /** 收成置顶小窗 */
   onCompact: () => void;
 }
@@ -49,6 +57,10 @@ export function FooterBar({
   onThemeChange,
   soundOn,
   onToggleSound,
+  soundKind,
+  soundscapeOn,
+  onPickSound,
+  onStopSound,
   onCompact,
 }: FooterBarProps) {
   const n = today.tomatoes;
@@ -63,16 +75,51 @@ export function FooterBar({
   // 本会话内刚落下的那枚印:恰好在这一炷坐满
   const freshSeal = celebrateKey > 0 && sealed && n === vow;
 
-  /** 今日之约的择词:点外面、Esc、选定即收 */
+  /** 山声浮层:点外面、Esc、选定即收;焦点随开合进出 */
+  const [soundPicking, setSoundPicking] = useState(false);
+  const soundPresence = usePresence(soundPicking);
+  const soundRef = useRef<HTMLDivElement>(null);
+  const soundBtnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!soundPicking) return;
+    const onDown = (e: PointerEvent) => {
+      if (!soundRef.current?.contains(e.target as Node)) setSoundPicking(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSoundPicking(false);
+        soundBtnRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [soundPicking]);
+  useEffect(() => {
+    if (!soundPicking) return;
+    soundRef.current?.querySelector<HTMLButtonElement>(".sound-picker button")?.focus({
+      preventScroll: true,
+    });
+  }, [soundPicking]);
+
+  /** 今日之约的择词:点外面、Esc、选定即收;焦点随开合进出 */
   const [picking, setPicking] = useState(false);
+  const vowPresence = usePresence(picking);
   const tallyRef = useRef<HTMLDivElement>(null);
+  const vowBtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!picking) return;
     const onDown = (e: PointerEvent) => {
       if (!tallyRef.current?.contains(e.target as Node)) setPicking(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPicking(false);
+      if (e.key === "Escape") {
+        setPicking(false);
+        vowBtnRef.current?.focus({ preventScroll: true });
+      }
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -81,6 +128,36 @@ export function FooterBar({
       document.removeEventListener("keydown", onKey);
     };
   }, [picking]);
+  useEffect(() => {
+    if (!picking) return;
+    tallyRef.current?.querySelector<HTMLButtonElement>(".picker button")?.focus({
+      preventScroll: true,
+    });
+  }, [picking]);
+
+  const movePickerFocus = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      e.key !== "ArrowDown" &&
+      e.key !== "ArrowUp" &&
+      e.key !== "ArrowLeft" &&
+      e.key !== "ArrowRight"
+    ) {
+      return;
+    }
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+    if (!items.length) return;
+    e.preventDefault();
+    const isGrid = !!e.currentTarget.querySelector(".sound-grid");
+    let delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+    if (isGrid) {
+      if (e.key === "ArrowDown") delta = 2;
+      else if (e.key === "ArrowUp") delta = -2;
+      else if (e.key === "ArrowRight") delta = 1;
+      else delta = -1;
+    }
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i + delta + items.length) % items.length].focus();
+  };
 
   return (
     <footer className="footer">
@@ -94,11 +171,13 @@ export function FooterBar({
               <b>{cnNum(vow)}炷</b>
             ) : (
               <button
+                ref={vowBtnRef}
                 className="status-btn"
                 aria-expanded={picking}
+                aria-haspopup="menu"
                 onClick={() => setPicking((v) => !v)}
               >
-                {cnNum(vow)}炷
+                <span className="status-btn-label">{cnNum(vow)}炷</span>
                 <i className="caret" />
               </button>
             )}
@@ -107,18 +186,30 @@ export function FooterBar({
         {" · 已课 "}
         <b>{n}</b> 炷 · 计 <b>{formatDuration(today.seconds)}</b>
 
-        {picking && (
-          <div className="picker is-up is-row animate-pop-in">
+        {vowPresence.show && (
+          <div
+            className={cn(
+              "picker is-up is-row animate-pop-in",
+              vowPresence.closing && "is-closing",
+            )}
+            role="menu"
+            aria-label="今日之约"
+            onKeyDown={movePickerFocus}
+          >
             {VOW_CHOICES.map((c) => {
               const selected = c === vow;
               return (
                 <button
                   key={c}
-                  aria-pressed={selected}
+                  role="menuitemradio"
+                  aria-checked={selected}
                   className={cn("choice is-tight", selected && "is-selected")}
                   onClick={() => {
                     onVow(c);
                     setPicking(false);
+                    requestAnimationFrame(() =>
+                      vowBtnRef.current?.focus({ preventScroll: true }),
+                    );
                   }}
                 >
                   <InkRing ghost />
@@ -160,7 +251,8 @@ export function FooterBar({
                   strokeWidth="3.5"
                   strokeLinecap="round"
                   fill="none"
-                  strokeDasharray="48"
+                  pathLength={100}
+                  strokeDasharray="100"
                   className={isNewest ? "animate-zhu-draw" : undefined}
                 />
               );
@@ -185,6 +277,47 @@ export function FooterBar({
       </div>
 
       <div className="themes">
+        <div className="sound-pick" ref={soundRef}>
+          <button
+            ref={soundBtnRef}
+            className={cn("theme", soundOn && soundscapeOn && "is-active")}
+            aria-expanded={soundPicking}
+            aria-haspopup="true"
+            title="山声：点开换一声"
+            onClick={() => setSoundPicking((v) => !v)}
+          >
+            山声
+            {soundOn && soundscapeOn && <InkRing />}
+          </button>
+          {soundPresence.show && (
+            <div
+              className={cn(
+                "picker is-up is-end sound-picker animate-pop-in",
+                soundPresence.closing && "is-closing",
+              )}
+              onKeyDown={movePickerFocus}
+            >
+              <SoundView
+                kind={soundKind}
+                on={soundscapeOn && soundOn}
+                onPick={(kind) => {
+                  onPickSound(kind);
+                  setSoundPicking(false);
+                  requestAnimationFrame(() =>
+                    soundBtnRef.current?.focus({ preventScroll: true }),
+                  );
+                }}
+                onStop={() => {
+                  onStopSound();
+                  setSoundPicking(false);
+                  requestAnimationFrame(() =>
+                    soundBtnRef.current?.focus({ preventScroll: true }),
+                  );
+                }}
+              />
+            </div>
+          )}
+        </div>
         <button
           onClick={onToggleSound}
           title={soundOn ? "闻声：开着，点一下静音" : "闻声：关了，点一下出声"}

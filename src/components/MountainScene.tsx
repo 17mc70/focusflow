@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import "./mountain-scene.css";
 
 /** 画幅只认这三种相位;与计时状态机的 Phase 同构 */
@@ -58,6 +58,11 @@ export function ridgePath(k: Knot[], s: number): string {
   return d;
 }
 
+/** 三条山脊的路径只算一次:峰谷是常量,不随每次渲染重建 */
+const FAR_PATH = ridgePath(FAR, 0.5);
+const MID_PATH = ridgePath(MID, 0.8);
+const NEAR_PATH = ridgePath(NEAR, 0.85);
+
 /** 一株远松:瘦长的一点浓墨,微微倾斜,不画枝干 */
 function Pine({ x, y, h, lean }: { x: number; y: number; h: number; lean: number }) {
   return (
@@ -99,16 +104,16 @@ export function InkWashFilter({ id, warp = false }: { id: string; warp?: boolean
   );
 }
 
-/** 小憩开始那一下放鸟;人不在场(窗口藏着)就不放,回来也不补 */
-function useBirdKey(phase: ScenePhase): number {
+/** 小憩开始那一下放鸟;人不在场(窗口藏着/减少动态效果)就不放,回来也不补 */
+function useBirdKey(phase: ScenePhase, still: boolean): number {
   const prev = useRef(phase);
   const [key, setKey] = useState(0);
   useEffect(() => {
-    if (phase === "break" && prev.current === "focus" && document.visibilityState === "visible") {
+    if (!still && phase === "break" && prev.current === "focus") {
       setKey((k) => k + 1);
     }
     prev.current = phase;
-  }, [phase]);
+  }, [phase, still]);
   return key;
 }
 
@@ -117,16 +122,23 @@ interface RangeProps {
   className?: string;
   /** 淡版:只留远山与中山,给日课簿、检历页底当背景,不垫在文字下面 */
   faint?: boolean;
+  /** 窗口藏着或减少动态效果:不放鸟 */
+  still?: boolean;
 }
 
 /** 空山画幅:月 → 远山 → 雾 → 中山 → 雾 → 近山 → 归鸟。外层是弹性带,高度随窗口让位 */
-export function MountainRange({ phase, className, faint = false }: RangeProps) {
+export const MountainRange = memo(function MountainRange({
+  phase,
+  className,
+  faint = false,
+  still = false,
+}: RangeProps) {
   const id = useId();
-  const birdKey = useBirdKey(phase);
+  const birdKey = useBirdKey(phase, still);
 
-  const far = ridgePath(FAR, 0.5);
-  const mid = ridgePath(MID, 0.8);
-  const near = ridgePath(NEAR, 0.85);
+  const far = FAR_PATH;
+  const mid = MID_PATH;
+  const near = NEAR_PATH;
 
   return (
     <div className={className} aria-hidden>
@@ -187,7 +199,7 @@ export function MountainRange({ phase, className, faint = false }: RangeProps) {
 
             {birdKey > 0 && (
               <div key={birdKey} className="bird scene-anim">
-                <svg viewBox="0 0 14 7" width="14" height="7">
+                <svg className="scene-anim" viewBox="0 0 14 7" width="14" height="7">
                   <path
                     d="M0.6 6 Q3.6 -0.5 7 4.6 Q10.4 -0.5 13.4 6"
                     fill="none"
@@ -203,19 +215,22 @@ export function MountainRange({ phase, className, faint = false }: RangeProps) {
       </div>
     </div>
   );
-}
+});
 
 interface RainProps {
   /** 0~1,随专注进度由密转疏 */
   intensity: number;
+  /** 专注且未暂停时才让雨丝真的下落;其余相位停住,别空转 */
+  active?: boolean;
 }
 
 /** 新雨:盖住整页的一层雨丝 */
-export function Rain({ intensity }: RainProps) {
+export function Rain({ intensity, active = true }: RainProps) {
   return (
     <div
       className="rain"
       aria-hidden
+      data-active={active ? "true" : "false"}
       style={{ "--rain-now": intensity } as CSSProperties & Record<"--rain-now", number>}
     >
       <i className="scene-anim" />

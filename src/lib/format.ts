@@ -1,13 +1,15 @@
 export function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} 秒`;
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
+  // 先合到整分钟再拆时与分,免得出现「1 小时 60 分」或「60 分钟」
+  const totalMinutes = Math.round(seconds / 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
   if (h > 0) return m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`;
   return `${m} 分钟`;
 }
 
-export function greeting(): string {
-  const h = new Date().getHours();
+export function greeting(now: Date = new Date()): string {
+  const h = now.getHours();
   if (h < 6) return "夜深了";
   if (h < 11) return "晨安";
   if (h < 14) return "午安";

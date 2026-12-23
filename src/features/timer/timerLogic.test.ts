@@ -3,6 +3,7 @@ import {
   BASE_STATE,
   BREAK_MINUTES,
   LONG_BREAK_MINUTES,
+  abandonedSeconds,
   elapsedOf,
   isLongBreak,
   isLongBreakSegment,
@@ -48,6 +49,13 @@ describe("isLongBreakSegment", () => {
     expect(isLongBreakSegment(break_())).toBe(false);
     expect(isLongBreakSegment(focus({ plannedSeconds: LONG_BREAK_MINUTES * 60 }))).toBe(false);
   });
+
+  it("身份记在状态里:凡例中途改长歇时长,不把正在歇的长歇改名", () => {
+    const long = break_({ plannedSeconds: 15 * 60, longBreak: true });
+    expect(isLongBreakSegment(long, 20)).toBe(true);
+    const short = break_({ plannedSeconds: 20 * 60, longBreak: false });
+    expect(isLongBreakSegment(short, 20)).toBe(false);
+  });
 });
 
 describe("长歇的规矩跟着凡例走", () => {
@@ -86,6 +94,19 @@ describe("elapsedOf", () => {
 
   it("不因时钟回拨而出负数", () => {
     expect(elapsedOf(focus(), T0 - MIN)).toBe(0);
+  });
+});
+
+describe("abandonedSeconds", () => {
+  it("满 1 秒就如实入时长,不设更高的门槛", () => {
+    expect(abandonedSeconds(1000)).toBe(1);
+    expect(abandonedSeconds(59_000)).toBe(59);
+    expect(abandonedSeconds(25 * MIN)).toBe(25 * 60);
+  });
+
+  it("不到半秒当作没坐", () => {
+    expect(abandonedSeconds(0)).toBeNull();
+    expect(abandonedSeconds(400)).toBeNull();
   });
 });
 

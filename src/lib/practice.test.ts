@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestBand, localDayKey, streakDays } from "./practice";
+import { bestBand, localDayKey, streakDays, tallyLabel } from "./practice";
 import type { SessionMark } from "./types";
 
 const days = (...keys: string[]) => new Set(keys);
@@ -100,5 +100,43 @@ describe("bestBand", () => {
       at(10, "scattered"),
     ];
     expect(bestBand(marks)).toBe("夜");
+  });
+});
+
+describe("tallyLabel", () => {
+  it("没记过一笔就不说话", () => {
+    expect(
+      tallyLabel({ total: 3, counted: 3, marked: 0, settled: 0, scattered: 0, drowsy: 0 }),
+    ).toBeNull();
+    expect(
+      tallyLabel({ total: 0, counted: 0, marked: 0, settled: 0, scattered: 0, drowsy: 0 }),
+    ).toBeNull();
+  });
+
+  it("部分记过:列出已记笔数与各类目,零类目省去", () => {
+    expect(
+      tallyLabel({ total: 3, counted: 3, marked: 2, settled: 1, scattered: 1, drowsy: 0 }),
+    ).toBe("今日三炷 · 已记二笔 · 定一 散一");
+  });
+
+  it("全部记过:省去已记笔数", () => {
+    expect(
+      tallyLabel({ total: 3, counted: 3, marked: 3, settled: 2, scattered: 0, drowsy: 1 }),
+    ).toBe("今日三炷 · 定二 昏一");
+  });
+
+  it("有截课时:炷只数功成,已记一笔按坐过的段数算", () => {
+    expect(
+      tallyLabel({ total: 3, counted: 4, marked: 2, settled: 1, scattered: 1, drowsy: 0 }),
+    ).toBe("今日三炷 · 已记二笔 · 定一 散一");
+    expect(
+      tallyLabel({ total: 3, counted: 4, marked: 4, settled: 2, scattered: 1, drowsy: 1 }),
+    ).toBe("今日三炷 · 定二 散一 昏一");
+  });
+
+  it("只有截课也记了笔:不虚报成炷", () => {
+    expect(
+      tallyLabel({ total: 0, counted: 1, marked: 1, settled: 1, scattered: 0, drowsy: 0 }),
+    ).toBe("今日零炷 · 定一");
   });
 });

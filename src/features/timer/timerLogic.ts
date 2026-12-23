@@ -25,6 +25,8 @@ export interface TimerState {
   /** 专注段会话开始时间戳,写库用 */
   sessionStartAt: number | null;
   taskId: number | null;
+  /** 当前休息段是不是长歇。记在状态里,凡例中途改长歇时长也不会把正在歇的这一段改名;旧状态没有此值 */
+  longBreak?: boolean;
 }
 
 export const BASE_STATE: TimerState = {
@@ -57,6 +59,7 @@ export function settleOverdue(
     pausedAccum: 0,
     pausedAt: null,
     sessionStartAt: null,
+    longBreak: false,
   };
 
   if (s.phase === "idle" || s.startAt == null || s.paused) {
@@ -97,15 +100,23 @@ export function elapsedOf(s: TimerState, now: number): number {
   return Math.max(0, end - s.startAt - s.pausedAccum);
 }
 
+/** 截课记多少秒:满 1 秒就如实入「时长」;不到 1 秒当作没坐 */
+export function abandonedSeconds(elapsedMs: number): number | null {
+  const sec = Math.round(elapsedMs / 1000);
+  return sec >= 1 ? sec : null;
+}
+
 /** 这一炷功成之后,接下来那次小憩是不是长歇。completedToday 不含这一炷;every 是凡例上定的「每逢几炷」 */
 export function isLongBreak(completedToday: number, every = LONG_BREAK_EVERY): boolean {
   return (completedToday + 1) % every === 0;
 }
 
-/** 当前段是不是长歇。一段歇认名字只看长短,所以长歇的各档不能与小憩重样 */
+/** 当前段是不是长歇。新状态认记下的身份,旧状态没有这个标记才退回按长短认 */
 export function isLongBreakSegment(
   s: TimerState,
   longBreakMinutes = LONG_BREAK_MINUTES,
 ): boolean {
-  return s.phase === "break" && s.plannedSeconds === longBreakMinutes * 60;
+  if (s.phase !== "break") return false;
+  if (s.longBreak != null) return s.longBreak;
+  return s.plannedSeconds === longBreakMinutes * 60;
 }

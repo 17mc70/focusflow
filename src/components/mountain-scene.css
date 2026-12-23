@@ -18,7 +18,7 @@
   background: radial-gradient(circle at 42% 40%, #fffdf4, #f6eed6 62%, #efe5c8);
   box-shadow: 0 0 0 1px rgb(38 51 58 / 0.08), 0 0 26px 8px rgb(250 244 224 / 0.6);
   opacity: var(--op-moon);
-  transition: opacity 2.5s ease;
+  transition: opacity 2.5s var(--ease-scene);
 }
 
 .ridge {
@@ -26,23 +26,19 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  transition: opacity 2.5s ease, filter 2.5s ease;
-  will-change: opacity;
-}
-.ridge stop {
-  transition: stop-color 1.5s ease;
+  transition: opacity 2.5s var(--ease-scene), filter 2.5s var(--ease-scene);
 }
 .ridge-far {
   opacity: var(--op-far);
-  filter: blur(2.4px) saturate(var(--scene-sat));
+  filter: blur(2.4px) saturate(calc(var(--scene-sat) * var(--season-sat, 1))) sepia(var(--season-sepia, 0));
 }
 .ridge-mid {
   opacity: var(--op-mid);
-  filter: blur(0.7px) saturate(var(--scene-sat));
+  filter: blur(0.7px) saturate(calc(var(--scene-sat) * var(--season-sat, 1))) sepia(var(--season-sepia, 0));
 }
 .ridge-near {
   opacity: var(--op-near);
-  filter: saturate(var(--scene-sat));
+  filter: saturate(calc(var(--scene-sat) * var(--season-sat, 1))) sepia(var(--season-sepia, 0));
 }
 
 /* 雾带:比画幅更宽,两端探出窗外。上下两团雾各自行走,快慢相反,浓淡不匀 */
@@ -51,8 +47,7 @@
   left: -18%;
   width: 136%;
   filter: blur(16px) saturate(var(--scene-sat));
-  transition: opacity 2.5s ease, filter 2.5s ease;
-  will-change: opacity;
+  transition: opacity 2.5s var(--ease-scene), filter 2.5s var(--ease-scene);
 }
 .mist::before,
 .mist::after {
@@ -111,11 +106,15 @@
   pointer-events: none;
   transform: rotate(8deg);
   opacity: calc(var(--op-rain) * var(--rain-now, 0.7));
-  transition: opacity 2.5s ease;
+  transition: opacity 2.5s var(--ease-scene);
+}
+.rain[data-active="false"] i {
+  animation-play-state: paused;
 }
 .rain i {
   position: absolute;
   inset: 0;
+  transition: opacity 2.5s var(--ease-scene);
   background: repeating-linear-gradient(
     90deg,
     transparent 0 21px,

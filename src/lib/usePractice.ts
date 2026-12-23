@@ -8,6 +8,7 @@ import {
   type DayRecord,
 } from "./db";
 import { localDayKey } from "./practice";
+import { reportPersistError } from "./notice";
 import type { FocusSession, SessionMark } from "./types";
 
 type Phase = "idle" | "focus" | "break";
@@ -35,37 +36,32 @@ export function useDayVow(day: string, fallback: number, done: number) {
   useEffect(() => {
     if (!ready || done === 0 || record?.vow != null) return;
     setLoaded({ day, record: { day, vow: fallback, rest: record?.rest ?? false } });
-    setDayVow(day, fallback).catch(() => {
-      /* 数据库不可用时只留在内存里 */
-    });
+    setDayVow(day, fallback).catch(() => reportPersistError("今日之约没能落库"));
   }, [day, ready, done, record, fallback]);
 
   // 明说了不坐又坐了一炷:圈变回点
   useEffect(() => {
     if (!ready || done === 0 || !record?.rest) return;
     setLoaded({ day, record: { ...record, rest: false } });
-    setDayRest(day, false).catch(() => {
-      /* 同上 */
-    });
+    setDayRest(day, false).catch(() => reportPersistError("今日不坐没能写回"));
   }, [day, done, record, ready]);
 
   const setVow = useCallback(
     (next: number) => {
       if (record?.vow != null && done >= record.vow) return;
-      setLoaded({ day, record: { day, vow: next, rest: record?.rest ?? false } });
-      setDayVow(day, next).catch(() => {
-        /* 同上 */
-      });
+      // 先落库再改界面:检历页跟着刷新时读到的已是新约,不会读到旧值
+      void setDayVow(day, next)
+        .then(() => setLoaded({ day, record: { day, vow: next, rest: record?.rest ?? false } }))
+        .catch(() => reportPersistError("今日之约没能落库"));
     },
     [day, done, record],
   );
 
   const setRest = useCallback(
     (rest: boolean) => {
-      setLoaded({ day, record: { day, vow: record?.vow ?? null, rest } });
-      setDayRest(day, rest).catch(() => {
-        /* 同上 */
-      });
+      void setDayRest(day, rest)
+        .then(() => setLoaded({ day, record: { day, vow: record?.vow ?? null, rest } }))
+        .catch(() => reportPersistError("今日不坐没能写回"));
     },
     [day, record],
   );
@@ -82,7 +78,7 @@ export interface PendingMark {
 /**
  * 一炷一笔:功成或截课之后、起下一炷之前,问这一炷坐得怎样。起了课就收
  */
-export function useSessionMark(phase: Phase) {
+export function useSessionMark(phase: Phase, onMarked?: () => void) {
   const [pending, setPending] = useState<PendingMark | null>(null);
   /** 本次挂载里计时器亲手交来过一炷:那就以它为准,不去问库 */
   const handedRef = useRef(false);
@@ -90,6 +86,8 @@ export function useSessionMark(phase: Phase) {
   phaseRef.current = phase;
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
+  const onMarkedRef = useRef(onMarked);
+  onMarkedRef.current = onMarked;
 
   const onFocusRecorded = useCallback((session: Omit<FocusSession, "id">) => {
     handedRef.current = true;
@@ -97,12 +95,13 @@ export function useSessionMark(phase: Phase) {
   }, []);
 
   // 重启之后:库里最近的一炷是今天的,就接着问——点过的也端回来,起下一炷之前都还能改
+  // 按起点认日子,与 SQL 里 date(started_at,'localtime') 的归日口径一致;跨零点的长课不混到次日
   useEffect(() => {
     if (handedRef.current || phaseRef.current === "focus") return;
     latestFocusMark()
       .then((r) => {
         if (!r || handedRef.current || phaseRef.current === "focus") return;
-        if (localDayKey(new Date(r.ended_at)) !== localDayKey(new Date())) return;
+        if (localDayKey(new Date(r.started_at)) !== localDayKey(new Date())) return;
         setPending({ started_at: r.started_at, mark: r.mark });
       })
       .catch(() => {
@@ -119,9 +118,9 @@ export function useSessionMark(phase: Phase) {
     const p = pendingRef.current;
     if (!p) return;
     setPending({ ...p, mark: value });
-    setSessionMark(p.started_at, value).catch(() => {
-      /* 写不进库也先记在界面上 */
-    });
+    setSessionMark(p.started_at, value)
+      .then(() => onMarkedRef.current?.())
+      .catch(() => reportPersistError("这一笔没能记下"));
   }, []);
 
   return { pending, onFocusRecorded, mark };

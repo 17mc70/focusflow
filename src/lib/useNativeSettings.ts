@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_SHORTCUT } from "./hotkey";
+import { inTauri } from "./notice";
 
 /** Rust 侧的偏好(settings.json):开机自启与全局快捷键。启动时就要用,所以不放在 localStorage */
 export interface NativeSettings {
@@ -10,9 +11,6 @@ export interface NativeSettings {
 }
 
 const FALLBACK: NativeSettings = { autostart: true, shortcut: DEFAULT_SHORTCUT };
-
-/** 浏览器预览里没有原生通道:就地改、不落盘,界面照样可以看 */
-const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** 凡例页正在录新的快捷键。这期间按下旧快捷键不该真的去起课——全局快捷键并不会把按键吞掉 */
 let capturing = false;

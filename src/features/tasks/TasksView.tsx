@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { cnNum, formatDuration } from "@/lib/format";
 import type { Task } from "@/lib/types";
@@ -20,12 +20,44 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   /** 已竟的折成一行,点开才展开 */
   const [showDone, setShowDone] = useState(false);
+  /** 刚勾竟、正在演朱勾与朱线的行:等动画播完再随库里的状态一起收走 */
+  const [leaving, setLeaving] = useState<{ task: Task; index: number }[]>([]);
+  const timersRef = useRef<number[]>([]);
+  useEffect(
+    () => () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+    },
+    [],
+  );
 
   const todo = tasks.filter((t) => t.status === "todo");
   const finished = tasks.filter((t) => t.status === "done");
   const totalFocus = tasks.reduce((sum, t) => sum + t.focus_seconds, 0);
 
-  const renderRow = (t: Task) => {
+  const handleToggle = (t: Task, index: number) => {
+    if (leaving.some((x) => x.task.id === t.id)) return;
+    if (t.status === "done") {
+      onToggle(t);
+      return;
+    }
+    // 同一 key 的行原地转成已竟,让勾与朱线真的画出来;库里的更新照常在后台走
+    setLeaving((prev) => [...prev, { task: { ...t, status: "done" }, index }]);
+    onToggle(t);
+    const timer = window.setTimeout(() => {
+      setLeaving((prev) => prev.filter((x) => x.task.id !== t.id));
+      timersRef.current = timersRef.current.filter((id) => id !== timer);
+    }, 520);
+    timersRef.current.push(timer);
+  };
+
+  const leavingIds = new Set(leaving.map((x) => x.task.id));
+  const todoDisplay: Task[] = todo.filter((t) => !leavingIds.has(t.id));
+  leaving.forEach(({ task, index }) => {
+    todoDisplay.splice(Math.min(index, todoDisplay.length), 0, task);
+  });
+  const finishedDisplay = finished.filter((t) => !leavingIds.has(t.id));
+
+  const renderRow = (t: Task, index: number) => {
     const done = t.status === "done";
     return (
       <li
@@ -34,7 +66,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
       >
         <button
           className={cn("tick", done && "is-done")}
-          onClick={() => onToggle(t)}
+          onClick={() => handleToggle(t, index)}
           title={done ? "标记未竟" : "功成"}
           aria-label={done ? "标记未竟" : "功成"}
           aria-pressed={done}
@@ -52,6 +84,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
         {editingId === t.id ? (
           <input
             autoFocus
+            aria-label="日课名称"
             className="ink-input is-inline min-w-0 flex-1"
             value={draft}
             onChange={(e) => setDraft(e.currentTarget.value)}
@@ -70,11 +103,20 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
         ) : (
           <span
             className={cn("task-title", done && "is-done")}
+            role="button"
+            tabIndex={0}
             onDoubleClick={() => {
               setEditingId(t.id);
               setDraft(t.title);
             }}
-            title="双击可改"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === "F2" || e.key === " ") {
+                e.preventDefault();
+                setEditingId(t.id);
+                setDraft(t.title);
+              }
+            }}
+            title={`${t.title} · 双击、回车或空格可改`}
           >
             <span className="relative inline-block max-w-full truncate align-bottom">
               <i className="strike" aria-hidden />
@@ -84,7 +126,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
         )}
 
         {t.focus_seconds > 0 && (
-          <span className="shrink-0 text-[11px] tracking-[0.1em] text-muted-foreground">
+          <span className="shrink-0 text-[12px] tracking-[0.1em] text-muted-foreground">
             {formatDuration(t.focus_seconds)}
           </span>
         )}
@@ -122,7 +164,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
       <div className="flex items-baseline justify-between">
         <h1 className="text-[20px] font-bold tracking-[0.35em]">日课簿</h1>
         {totalFocus > 0 && (
-          <span className="text-[11px] tracking-[0.15em] text-muted-foreground">
+          <span className="text-[12px] tracking-[0.15em] text-muted-foreground">
             累计 {formatDuration(totalFocus)}
           </span>
         )}
@@ -136,6 +178,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
         }}
       >
         <input
+          aria-label="新增日课"
           className="ink-input"
           value={title}
           onChange={(e) => setTitle(e.currentTarget.value)}
@@ -150,7 +193,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
         </div>
       ) : (
         <ul className="flex flex-col pb-4">
-          {todo.map(renderRow)}
+          {todoDisplay.map((t, i) => renderRow(t, i))}
 
           {finished.length > 0 && (
             <li className="border-b border-ink/15">
@@ -165,7 +208,7 @@ export function TasksView({ tasks, onAdd, onToggle, onRename, onRemove }: TasksV
             </li>
           )}
 
-          {showDone && finished.map(renderRow)}
+          {showDone && finishedDisplay.map((t, i) => renderRow(t, i))}
         </ul>
       )}
     </div>

@@ -71,3 +71,29 @@ export function shortcutLabel(shortcut: string): string {
     .map((token) => KEY_NAMES[token] ?? (token === "Super" ? SUPER : token.replace(/^(Key|Digit)/, "")))
     .join(" + ");
 }
+
+/** 一占就劫持日常操作的常用组合:录制时拦下,别为一炷香把全系统的复制粘贴改了 */
+const COMMON_CTRL: Record<string, string> = {
+  KeyA: "全选",
+  KeyC: "复制",
+  KeyV: "粘贴",
+  KeyX: "剪切",
+  KeyZ: "撤销",
+  KeyY: "重做",
+  KeyS: "保存",
+  KeyF: "查找",
+  KeyP: "打印",
+  KeyW: "关闭",
+  KeyQ: "退出",
+  KeyN: "新建",
+  KeyO: "打开",
+  KeyT: "新建标签页",
+};
+
+/** 常用组合返回它的用途;不是常用组合(null)才可当全局快捷键 */
+export function commonShortcutOf(shortcut: string): string | null {
+  if (shortcut === "Alt+F4") return "关闭窗口";
+  const parts = shortcut.split("+");
+  if (parts.length === 2 && parts[0] === "Ctrl") return COMMON_CTRL[parts[1]] ?? null;
+  return null;
+}
